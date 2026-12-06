@@ -197,8 +197,12 @@ public class #SCRIPTNAME# : VoltBehaviour
             VoltSimulator.Started += () =>
             {
                 Lines.Clear();
-                VoltSimulator.World.Logged += (level, text, context) => Add((int)level, text, context);
-                VoltSimulator.World.ErrorReported += report => Add(2, report.ToString(), null);
+                // A world scene with no script on any object still starts the simulator for the stand-in player, with no
+                // scripts running. Reaching for them here threw, which stopped the player from spawning at all.
+                var world = VoltSimulator.World;
+                if (world == null) return;
+                world.Logged += (level, text, context) => Add((int)level, text, context);
+                world.ErrorReported += report => Add(2, report.ToString(), null);
             };
         }
 

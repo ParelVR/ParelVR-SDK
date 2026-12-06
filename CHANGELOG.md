@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.30.1 (2026-12-06)
+
+### Volt simulator
+
+- **A world with no scripts gets its player again.** A world scene with no Volt script on any object made the
+  simulator throw while starting (the Volt Console reached for scripts that were not there), so play mode had no
+  stand-in player at all: "The simulator could not start" and then "The stand-in player could not spawn".
+
 ## 1.30.0 (2026-11-27)
 
 ### Motion Bones
