@@ -65,6 +65,15 @@ namespace ParelVR.WorldSDK
             aL = Mathf.Clamp(al, 0.01f, 1f); aM = Mathf.Clamp(am, 0.01f, 1f); aH = Mathf.Clamp(ah, 0.01f, 1f);
         }
 
+        /// <summary>How much sound energy gets through as a wall between two rooms in 3D Audio Rooms, by band: t squared less 15 dB.</summary>
+        public float RoomTau(int band)
+        {
+            float t = band == 0 ? tL : band == 1 ? tM : tH;
+            return t * t * RoomsExtraLoss;
+        }
+
+        private const float RoomsExtraLoss = 0.0316f;
+
         public static readonly ParelAcoustic Generic = new ParelAcoustic(0.32f, 0.1f, 0.02f, 0.1f, 0.2f, 0.3f);
 
         public static ParelAcoustic Of(ParelRaycastAudioMaterial.Kind kind)

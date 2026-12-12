@@ -36,6 +36,9 @@ namespace ParelVR.WorldSDK
         [Tooltip("How big each sound is (meters), for the muffling rays and how big it sounds up close. 0 = from the " +
                  "size of the object it is on.")]
         [Min(0f)] public float soundSize;
+        [Tooltip("Rooms: players' voices inside the zone follow the rooms too (muffled by walls, heard through doorways, " +
+                 "filling the room). Raycast leaves voices as the game makes them.")]
+        public bool playerVoices = true;
         public ZoneShape shape = ZoneShape.Box;
         [Tooltip("The middle of the box or sphere, from this object.")]
         public Vector3 center;
@@ -114,6 +117,7 @@ namespace ParelVR.WorldSDK
         internal bool Accepts(AudioSource s)
         {
             if (s == null || s == areaSound) return false;
+            if (IsPlayerVoice != null && IsPlayerVoice(s)) return hearing == Hearing.Rooms && playerVoices;
             GameObject go = s.gameObject;
             if (go.scene != gameObject.scene) return false; // the game's own sounds live in its own scenes
             int layer = go.layer;

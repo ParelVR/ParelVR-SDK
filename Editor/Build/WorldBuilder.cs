@@ -21,6 +21,9 @@ namespace ParelVR.SDK.Build
         /// same scenes, or prepared copies.
         /// </summary>
         public static System.Func<string[], string[]> PrepareScenes;
+
+        /// <summary>Finds the 3D Audio Rooms of the open scenes before they are saved and built; returns what it did.</summary>
+        public static System.Func<string> BakeAudioRooms;
         /// <summary>Called when the build is over, with the bundle's path or null when it failed.</summary>
         public static System.Action<string> Finished;
         /// <summary>Called after the bundle was uploaded: world id, platform, bundle path. What it uploads belongs to that bundle.</summary>
@@ -109,6 +112,8 @@ namespace ParelVR.SDK.Build
 
             // Auto Port Content: other platforms' components are replaced with ParelVR's before the scene is saved and built.
             ParelVR.SDK.Core.Settings.ParelAutoPortHook.BeforeWorldBuild();
+            string audioRooms = BakeAudioRooms?.Invoke();
+            if (!string.IsNullOrEmpty(audioRooms)) Debug.Log(audioRooms);
 
             if (!UnityEditor.SceneManagement.EditorSceneManager.SaveScene(activeScene))
             {

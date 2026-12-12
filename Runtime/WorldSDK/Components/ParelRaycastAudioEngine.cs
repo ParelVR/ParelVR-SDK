@@ -7,8 +7,9 @@ namespace ParelVR.WorldSDK
     /// Runs 3D Audio Raycast for the whole world (one hidden object, made when the first component turns on, gone when
     /// the last turns off). Every frame, within a ray budget, it works out for each sound:
     /// <list type="bullet">
-    /// <item>the direct path: a spread of rays from the ears to the sound, stepping through every surface on the way
-    /// and multiplying in what each lets through by band (its 3D Audio Raycast Material);</item>
+    /// <item>the direct path: a spread of rays from the ears to the sound, stepping through every surface on the way;
+    /// the strongest wall sets what gets through by band (its 3D Audio Raycast Material), things smaller than a door
+    /// barely count, and it never goes below the owner's Quietest Behind Walls;</item>
     /// <item>the way round when that is blocked: points the listener can see (along 32 probe rays round the head) that
     /// can see the sound, or two of them joined (one seen from each end), refined towards the corner it bends round;</item>
     /// <item>first reflections: the sound mirrored in the walls, floor and ceiling found round the listener, each
@@ -29,7 +30,8 @@ namespace ParelVR.WorldSDK
         private const int MaxCandidates = ProbeCount * 4;
         private static readonly float[] AirDbPerMeter = { 0.001f, 0.006f, 0.06f };
         private static readonly float[] BendDb = { 2.5f, 6f, 11f };
-        private static readonly float[] AirSabine = { 0f, 0.0005f, 0.006f };
+        /// <summary>How fast air soaks up sound energy per metre, per band (the m in Sabine's 4mV).</summary>
+        internal static readonly float[] AirSabine = { 0f, 0.0005f, 0.006f };
 
         private static ParelRaycastAudioEngine _instance;
         private static readonly List<ParelRaycastAudio> Owners = new List<ParelRaycastAudio>();
@@ -39,6 +41,7 @@ namespace ParelVR.WorldSDK
         private static readonly Dictionary<Collider, ParelAcoustic> Materials = new Dictionary<Collider, ParelAcoustic>();
         private static readonly Dictionary<AudioSource, float> Skipped = new Dictionary<AudioSource, float>();
         private static readonly Dictionary<AudioSource, AnimationCurve> Curves = new Dictionary<AudioSource, AnimationCurve>();
+        private static readonly Dictionary<Collider, float> Blocks = new Dictionary<Collider, float>();
         private static readonly Vector3[] Fibonacci = MakeFibonacci(ProbeCount);
         private static readonly Vector3[] Axes = { Vector3.right, Vector3.left, Vector3.forward, Vector3.back, Vector3.up, Vector3.down };
         private static readonly object RingLock = new object();
@@ -49,6 +52,7 @@ namespace ParelVR.WorldSDK
         internal static bool HasSpatializer, MetaSpatializer;
         internal static bool BusLive => _instance != null && _instance._busLive;
         internal static List<ParelRaycastAudioVoice> AllVoices => Voices;
+        internal static ParelAudioRoomsHearing Rooms => _instance != null ? _instance._rooms : null;
 
         private AudioSource _bus;
         private volatile bool _busLive;
@@ -57,6 +61,8 @@ namespace ParelVR.WorldSDK
         private int _rays, _roundRobin, _housekeepingCount;
         private int _mask = ParelRaycastAudio.DefaultOccluderMask;
         private readonly Vector3[] _targets = new Vector3[8];
+        private readonly ParelAudioRoomsHearing _rooms = new ParelAudioRoomsHearing();
+        private float _roomsMissedUntil;
 
         // listener probes and the points along them the way round is looked for at
         private readonly Vector3[] _candidates = new Vector3[MaxCandidates];
@@ -99,6 +105,7 @@ namespace ParelVR.WorldSDK
             Materials.Clear();
             Skipped.Clear();
             Curves.Clear();
+            Blocks.Clear();
             _listener = null;
             _nextListenerLook = 0f;
         }
@@ -136,7 +143,11 @@ namespace ParelVR.WorldSDK
             }
         }
 
-        internal static void ForgetMaterials() => Materials.Clear();
+        internal static void ForgetMaterials()
+        {
+            Materials.Clear();
+            Blocks.Clear();
+        }
 
         /// <summary>Puts a voice on the sound for this owner, or hands one back it already has. Null = someone else drives it.</summary>
         internal static ParelRaycastAudioVoice Attach(ParelRaycastAudio owner, AudioSource source, float radius, bool area)
@@ -238,8 +249,18 @@ namespace ParelVR.WorldSDK
             _rays = 0;
             _searches = Application.isMobilePlatform ? 1 : 3;
 
+            bool anyRaycast = false, anyRooms = false;
             for (int i = 0; i < Owners.Count; i++)
-                if (Owners[i] != null) Owners[i].Prepare(earAt, dt);
+            {
+                ParelRaycastAudio owner = Owners[i];
+                if (owner == null) continue;
+                owner.Prepare(earAt, dt);
+                if (owner.hearing == ParelRaycastAudio.Hearing.Rooms) anyRooms = true;
+                else anyRaycast = true;
+            }
+
+            if (anyRooms) _rooms.Prepare(earAt, now);
+            else _rooms.Clear();
 
             if (Zones.Count > 0 && now >= _nextScan)
             {
@@ -250,7 +271,8 @@ namespace ParelVR.WorldSDK
             if (now >= _nextListener)
             {
                 _nextListener = now + 0.1f;
-                ProbeListener(earAt);
+                ProbePlanes(earAt);
+                if (anyRaycast || !_rooms.Ready || now < _roomsMissedUntil) ProbeListener(earAt);
             }
 
             if (now >= _nextSort)
@@ -284,7 +306,11 @@ namespace ParelVR.WorldSDK
         private void Housekeeping()
         {
             RefreshPlugin();
-            if (++_housekeepingCount % 5 == 0) Curves.Clear();
+            if (++_housekeepingCount % 5 == 0)
+            {
+                Curves.Clear();
+                Blocks.Clear();
+            }
 
             int rate = AudioSettings.outputSampleRate;
             if (rate != _sampleRate)
@@ -401,16 +427,6 @@ namespace ParelVR.WorldSDK
                 AddCandidate(ear, dir, i, free - 0.35f, ref last);
             }
 
-            for (int k = 0; k < 6; k++)
-            {
-                _rays++;
-                _planeOk[k] = Physics.Raycast(ear, Axes[k], out RaycastHit hit, PlaneReach, _mask, QueryTriggerInteraction.Ignore);
-                if (!_planeOk[k]) continue;
-                _planeP[k] = hit.point;
-                _planeN[k] = hit.normal;
-                _planeA[k] = MaterialOf(hit.collider).aM;
-            }
-
             float open = 1f - hits / (float)ProbeCount;
             float meanFree = _free;
             if (hits > 0)
@@ -436,6 +452,19 @@ namespace ParelVR.WorldSDK
             _aH += (aH - _aH) * k2;
         }
 
+        private void ProbePlanes(Vector3 ear)
+        {
+            for (int k = 0; k < 6; k++)
+            {
+                _rays++;
+                _planeOk[k] = Physics.Raycast(ear, Axes[k], out RaycastHit hit, PlaneReach, _mask, QueryTriggerInteraction.Ignore);
+                if (!_planeOk[k]) continue;
+                _planeP[k] = hit.point;
+                _planeN[k] = hit.normal;
+                _planeA[k] = MaterialOf(hit.collider).aM;
+            }
+        }
+
         private void AddCandidate(Vector3 ear, Vector3 dir, int probe, float t, ref float last)
         {
             if (t < 0.6f || _candidateCount >= MaxCandidates || (last >= 0f && t - last < 0.6f)) return;
@@ -449,20 +478,24 @@ namespace ParelVR.WorldSDK
         // free path (4 V / S), and the sky counts as a surface that soaks up everything.
         private void PublishRoom(float dt)
         {
-            float closed = Mathf.Clamp01(1f - _open);
-            float mfp = Mathf.Max(_free, 0.5f);
-            float lowA = closed * _aL + _open, highA = closed * _aH + _open, midA = closed * _aM + _open;
-            float rtLow = 0.161f / (4f * Mathf.Lerp(lowA, midA, 0.5f) / mfp + 4f * AirSabine[1]);
-            float rtHigh = 0.161f / (4f * highA / mfp + 4f * AirSabine[2]);
-            float shut = Mathf.Pow(closed, 1.5f);
-            rtLow = Mathf.Clamp(rtLow * shut, 0.1f, 8f);
-            rtHigh = Mathf.Clamp(Mathf.Min(rtHigh * shut, rtLow), 0.08f, 8f);
-
+            if (!_rooms.Tail(out float closed, out float rtLow, out float rtHigh)) ProbedRoom(out closed, out rtLow, out rtHigh);
             float k = 1f - Mathf.Exp(-dt / 0.5f);
             _rtLow += (rtLow - _rtLow) * k;
             _rtHigh += (rtHigh - _rtHigh) * k;
             float wet = closed * closed * closed * Mathf.Clamp(Mathf.Sqrt(_rtLow / 0.8f), 0.6f, 1.5f);
             _wet += (wet - _wet) * k;
+        }
+
+        private void ProbedRoom(out float closed, out float rtLow, out float rtHigh)
+        {
+            closed = Mathf.Clamp01(1f - _open);
+            float mfp = Mathf.Max(_free, 0.5f);
+            float lowA = closed * _aL + _open, highA = closed * _aH + _open, midA = closed * _aM + _open;
+            rtLow = 0.161f / (4f * Mathf.Lerp(lowA, midA, 0.5f) / mfp + 4f * AirSabine[1]);
+            rtHigh = 0.161f / (4f * highA / mfp + 4f * AirSabine[2]);
+            float shut = Mathf.Pow(closed, 1.5f);
+            rtLow = Mathf.Clamp(rtLow * shut, 0.1f, 8f);
+            rtHigh = Mathf.Clamp(Mathf.Min(rtHigh * shut, rtLow), 0.08f, 8f);
         }
 
         private void ChooseReflectionVoices(Vector3 ear)
@@ -507,8 +540,19 @@ namespace ParelVR.WorldSDK
             v.NextRays = now + (!playing ? 0.3f : d < 12f ? 0.07f : d < 30f ? 0.14f : 0.35f) + Random.value * 0.02f;
             if (!playing) return;
             int mask = owner.occluders.value;
+            v.EchoSet = false;
+            if (owner.hearing == ParelRaycastAudio.Hearing.Rooms)
+            {
+                if (_rooms.Trace(v, owner, ear, at, d))
+                {
+                    EarlyReflections(v, ear, at, d, owner, mask, now);
+                    return;
+                }
 
-            // 1. straight through: a spread of rays over the sound's size, each stepping through every surface
+                _roomsMissedUntil = now + 1f;
+            }
+
+            // 1. straight through: a spread of rays over the sound's size, the strongest wall on each
             float tL = 1f, tM = 1f, tH = 1f;
             int n = owner.muffleThroughWalls ? Mathf.Min(owner.RayTargets(v, ear, _targets), _targets.Length) : 0;
             if (n > 0)
@@ -524,9 +568,9 @@ namespace ParelVR.WorldSDK
                     sum += w;
                 }
 
-                tL = Mathf.Sqrt(eL / sum);
-                tM = Mathf.Sqrt(eM / sum);
-                tH = Mathf.Sqrt(eH / sum);
+                tL = Mathf.Max(Mathf.Sqrt(eL / sum), owner.Quietest(0));
+                tM = Mathf.Max(Mathf.Sqrt(eM / sum), owner.Quietest(1));
+                tH = Mathf.Max(Mathf.Sqrt(eH / sum), owner.Quietest(2));
             }
 
             v.RawDirect[0] = tL * Air(owner, 0, d);
@@ -542,7 +586,7 @@ namespace ParelVR.WorldSDK
                 float extra = length - d;
                 for (int b = 0; b < 3; b++)
                 {
-                    float g = spread * Mathf.Pow(10f, -bend / 90f * BendDb[b] / 20f) * Air(owner, b, length);
+                    float g = spread * BendLoss(b, bend) * Air(owner, b, length);
                     if (extra < 0.6f) v.RawDirect[b] = Mathf.Min(1f, Mathf.Sqrt(v.RawDirect[b] * v.RawDirect[b] + g * g));
                     else v.RawPath[b] = g;
                 }
@@ -555,7 +599,11 @@ namespace ParelVR.WorldSDK
                 }
             }
 
-            // 3. first reflections
+            EarlyReflections(v, ear, at, d, owner, mask, now);
+        }
+
+        private void EarlyReflections(ParelRaycastAudioVoice v, Vector3 ear, Vector3 at, float d, ParelRaycastAudio owner, int mask, float now)
+        {
             if (!owner.roomEcho || !v.ReflectionsAllowed) v.ReflectionCount = 0;
             else if (now >= v.NextReflections)
             {
@@ -580,13 +628,13 @@ namespace ParelVR.WorldSDK
             {
                 _rays++;
                 if (!Physics.Raycast(from, dir, out RaycastHit hit, remaining, mask, QueryTriggerInteraction.Ignore)) break;
-                if (!v.IsOwn(hit.collider))
+                float strength = v.IsOwn(hit.collider) ? 0f : ws * BlockWeight(hit.collider);
+                if (strength > 0f)
                 {
                     ParelAcoustic m = MaterialOf(hit.collider);
-                    tL *= Mathf.Pow(m.tL, ws);
-                    tM *= Mathf.Pow(m.tM, ws);
-                    tH *= Mathf.Pow(m.tH, ws);
-                    if (tL < 0.0005f && tM < 0.0005f) break;
+                    tL = Mathf.Min(tL, Mathf.Pow(m.tL, strength));
+                    tM = Mathf.Min(tM, Mathf.Pow(m.tM, strength));
+                    tH = Mathf.Min(tH, Mathf.Pow(m.tH, strength));
                 }
 
                 float step = hit.distance + 0.02f;
@@ -608,7 +656,7 @@ namespace ParelVR.WorldSDK
             {
                 _rays++;
                 if (!Physics.Raycast(from, dir, out RaycastHit hit, remaining, mask, QueryTriggerInteraction.Ignore)) return true;
-                if (!v.IsOwn(hit.collider)) return false;
+                if (Blocking(hit.collider, v)) return false;
                 float step = hit.distance + 0.02f;
                 from += dir * step;
                 remaining -= step;
@@ -904,7 +952,7 @@ namespace ParelVR.WorldSDK
                 _rays++;
                 if (!Physics.Raycast(p, dir, out RaycastHit hit, reach - travelled, mask, QueryTriggerInteraction.Ignore)) return reach;
                 travelled += hit.distance;
-                if (!v.IsOwn(hit.collider)) return travelled;
+                if (Blocking(hit.collider, v)) return travelled;
                 travelled += 0.02f;
                 p = from + dir * travelled;
             }
@@ -982,7 +1030,9 @@ namespace ParelVR.WorldSDK
             v.ReflectionCount = n;
         }
 
-        private static float Air(ParelRaycastAudio owner, int band, float distance) =>
+        internal static float BendLoss(int band, float degrees) => Mathf.Pow(10f, -degrees / 90f * BendDb[band] / 20f);
+
+        internal static float Air(ParelRaycastAudio owner, int band, float distance) =>
             owner.airAbsorption ? Mathf.Pow(10f, -AirDbPerMeter[band] * distance / 20f) : 1f;
 
         /// <summary>How loud the AudioSource's own distance fade makes it at <paramref name="d"/> meters.</summary>
@@ -1001,6 +1051,20 @@ namespace ParelVR.WorldSDK
                 default:
                     return min / Mathf.Clamp(d, min, max);
             }
+        }
+
+        private static bool Blocking(Collider c, ParelRaycastAudioVoice v) => !v.IsOwn(c) && BlockWeight(c) >= 0.5f;
+
+        /// <summary>Sound bends round things smaller than a door: 0 for a chair or a lamp, 1 for a door, a wall or the ground.</summary>
+        internal static float BlockWeight(Collider c)
+        {
+            if (Blocks.TryGetValue(c, out float w)) return w;
+            Vector3 s = c.bounds.size;
+            float largest = Mathf.Max(s.x, Mathf.Max(s.y, s.z));
+            float second = s.x + s.y + s.z - largest - Mathf.Min(s.x, Mathf.Min(s.y, s.z));
+            w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 1.5f, largest * second));
+            Blocks[c] = w;
+            return w;
         }
 
         internal static ParelAcoustic MaterialOf(Collider c)

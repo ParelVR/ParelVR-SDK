@@ -9,9 +9,10 @@ namespace ParelVR.WorldSDK
     /// <list type="bullet">
     /// <item>It plays through the headset's 3D audio (the same as players' voices).</item>
     /// <item>A spread of rays from your ears to the sound (it has a size, so it clears bit by bit as you step round a
-    /// corner) finds every wall, floor and prop in between. Each one lets some of the sound through, more of the lows
+    /// corner) finds the walls and floors in between. The strongest one sets how much gets through, more of the lows
     /// than the highs, by what it is made of (see 3D Audio Raycast Material): behind brick you hear a dull thump,
-    /// behind a curtain nearly all of it.</item>
+    /// behind a curtain nearly all of it. Sound bends round things smaller than a door, so chairs, tables and lamps
+    /// barely muffle it, and a building always leaks some, so it never goes quieter than Quietest Behind Walls.</item>
     /// <item>When the sound is blocked, rays look for the way round: through a doorway, an open window, over a wall,
     /// round two corners. That path is heard from its direction, later by the extra distance, and duller the sharper
     /// it bends, so a radio in the next room comes out of the doorway and clears as you walk up to it.</item>
@@ -33,6 +34,27 @@ namespace ParelVR.WorldSDK
         /// <summary>The game leaves these sounds alone in every zone (players' voices, portals). Null = none.</summary>
         public static Func<AudioSource, bool> SkipSound;
 
+        public enum Hearing
+        {
+            Raycast,
+            Rooms
+        }
+
+        /// <summary>Whether a sound is a player's voice (set by the game). Voices follow 3D Audio Rooms when a zone asks.</summary>
+        public static Func<AudioSource, bool> IsPlayerVoice;
+
+        [Header("Hearing")]
+        [Tooltip("Raycast: rays from your ears find the walls, corners and echoes as you move. Rooms: when the world is " +
+                 "built, the SDK finds its rooms, doorways and walls; sound fills its room and flows on through doorways " +
+                 "and walls into the next, with no rays while playing (see 3D Audio Room and 3D Audio Opening).")]
+        public Hearing hearing = Hearing.Raycast;
+        [Tooltip("Rooms: how much of a sound's room echo reaches the rooms next to it through walls and doorways. " +
+                 "1 = like real life.")]
+        [Range(0f, 2f)] public float roomLeak = 1f;
+        [Tooltip("Rooms: when the world is built, also work out the bass with a wave simulation, so low sounds bend round " +
+                 "doorways and corners and fill rooms the way they really do. Makes building slower.")]
+        public bool bakeBassWithWaves;
+
         [Header("3D audio")]
         [Tooltip("Play through the headset's 3D audio, the same as players' voices. Off = Unity's plain left/right panning.")]
         public bool headset3DAudio = true;
@@ -44,6 +66,9 @@ namespace ParelVR.WorldSDK
         public LayerMask occluders = DefaultOccluderMask;
         [Tooltip("How much walls block: 1 = like real life, 0.5 = half as much, 2 = like walls twice as thick.")]
         [Range(0f, 2f)] public float wallStrength = 1f;
+        [Tooltip("The quietest a sound gets behind walls, in dB for middle pitches (lows lose less, highs more). Real " +
+                 "buildings always leak some through gaps and the walls of the room the sound fills.")]
+        [Range(-60f, -6f)] public float quietestBehindWalls = -36f;
         [Tooltip("When the sound is blocked, it finds its way round: through doorways and open windows, over walls and " +
                  "round corners, and is heard from there.")]
         public bool aroundCorners = true;
@@ -59,6 +84,10 @@ namespace ParelVR.WorldSDK
         public bool roomEcho = true;
         [Tooltip("How strong the reflections and the echo tail are. 1 = like real life.")]
         [Range(0f, 2f)] public float echoAmount = 1f;
+
+        /// <summary>The quietest a sound gets behind walls in one band (lows lose less, highs more), as a gain.</summary>
+        internal float Quietest(int band) =>
+            ParelRaycastAudioVoice.FromDb(quietestBehindWalls * (band == 0 ? 2f / 3f : band == 1 ? 1f : 4f / 3f));
 
         /// <summary>0 = nothing between the listener and the sound, 1 = fully behind walls with no way round.</summary>
         public abstract float Occlusion { get; }

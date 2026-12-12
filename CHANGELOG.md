@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.31.0 (2026-12-11)
+
+### 3D Audio Rooms (new)
+
+- **Rooms hearing mode.** 3D Audio Raycast Zone and Single Object have a new **Hearing** setting. **Raycast** (the
+  default, as before) sends rays from your ears as you move. **Rooms** works out the world's rooms, doorways and walls
+  when the world is built; while playing, a sound fills its room and flows on through doorways and walls into the
+  next, with no rays at all. A sound in another room arrives three ways: round through the open doorways (later, by
+  the longer way), straight through the wall the two rooms share, and as that room's echo reaching yours (**Room
+  Leak**, 1 = like real life). Where no rooms were found, a sound uses Raycast.
+- **Player Voices** (Zone, on by default): players' voices inside a Rooms zone follow the rooms too.
+- **3D Audio Opening** goes on the moving part of a door, window or hatch (its hinge or slider). Sound passes as far as
+  it is open (how far it has turned or slid since the build, or Open Amount from an animation or a script), and
+  through the door itself, by what it is made of (3D Audio Raycast Material), for the rest. Build the world with it
+  closed.
+- **3D Audio Room** (optional): everything inside its box is one room. Tick **Outdoors** for courtyards and other open
+  air (no room echo).
+- **Rooms are found on every world build** (every scene of the world), or from **ParelVR SDK > 3D Audio Rooms > Find
+  Rooms Now**. About a thousand points of the playable space each send a thousand rays, and the places that hear the
+  same are grouped into rooms, so rooms of any shape are found, not only boxes. The result is
+  `<Scene>_AudioRooms.asset` next to the scene. The Zone only needs to cover where people listen: walls, floors and
+  roofs beyond it still count.
+- **Bake Bass With Waves** (optional, off by default) also simulates each indoor room's bass as waves, so low sounds
+  bend round doorways and fill rooms the way they really do. It adds about 12 s per small room to the build.
+- **ParelVR SDK > 3D Audio Rooms > Debugger** shows what was found in the Scene view: room shapes, openings, doors,
+  shared walls and live sounds, coloured by type, echo time, size, absorption, wall loss or door state, with a legend
+  and a room list.
+
+### 3D Audio Raycast
+
+- **The strongest wall sets the muffling.** A ray's loss multiplied every collider it crossed, so a wall and a chair
+  took the middle pitches down 40 dB and layered walls went silent. Now the strongest wall on each ray sets it, things
+  smaller than a door barely block, and the new **Quietest Behind Walls** (default -36 dB for middle pitches; lows
+  lose less, highs more) keeps buildings leaking sound like real ones.
+
 ## 1.30.1 (2026-12-06)
 
 ### Volt simulator

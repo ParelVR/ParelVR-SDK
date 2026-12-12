@@ -39,6 +39,10 @@ namespace ParelVR.WorldSDK
         internal readonly float[] RawDirect = { 1f, 1f, 1f };
         internal readonly float[] RawPath = new float[3];
         internal bool HasPath;
+
+        /// <summary>Rooms: how much of this sound's room echo reaches the listener's room, per band; unset in Raycast.</summary>
+        internal readonly float[] RawEcho = new float[3];
+        internal bool EchoSet;
         internal float PathExtra;
         internal Vector3 PathDir, PathPoint, PathPoint2;
         internal int PathBends;
@@ -59,7 +63,7 @@ namespace ParelVR.WorldSDK
         private readonly float[] _dbPath = { -80f, -80f, -80f };
 
         private float _savedBlend;
-        private bool _savedSpatialize, _savedPost, _saved;
+        private bool _savedSpatialize, _savedPost, _saved, _playerVoice;
         private Collider[] _ownColliders = new Collider[0];
         private float _nextOwnLook;
 
@@ -92,7 +96,8 @@ namespace ParelVR.WorldSDK
             Source = source;
             Radius = radius;
             IsArea = area;
-            if (!_saved)
+            _playerVoice = ParelRaycastAudio.IsPlayerVoice != null && ParelRaycastAudio.IsPlayerVoice(source);
+            if (!_saved && !_playerVoice)
             {
                 _savedBlend = source.spatialBlend;
                 _savedSpatialize = source.spatialize;
@@ -110,6 +115,7 @@ namespace ParelVR.WorldSDK
             }
 
             HasPath = false;
+            EchoSet = false;
             ReflectionCount = 0;
             LastKind = 0;
             System.Array.Clear(AimL, 0, AimL.Length);
@@ -122,7 +128,7 @@ namespace ParelVR.WorldSDK
 
         internal void ApplySourceSettings()
         {
-            if (Source == null || Owner == null) return;
+            if (Source == null || Owner == null || _playerVoice) return;
             if (!IsArea) Source.spatialBlend = 1f;
             Source.spatialize = Owner.headset3DAudio;
             // The headset's 3D audio runs first, so the reflections and the way round can be placed left/right after it.
@@ -241,23 +247,22 @@ namespace ParelVR.WorldSDK
             {
                 float roll = ParelRaycastAudioEngine.Rolloff(s, Distance);
                 float reach = Mathf.Sqrt(roll);
-                bool spatialized = s.spatialize && ParelRaycastAudioEngine.HasSpatializer && s.spatialBlend > 0.5f;
+                bool spatialized = s.spatialize && !s.spatializePostEffects && ParelRaycastAudioEngine.HasSpatializer && s.spatialBlend > 0.5f;
                 // through the headset's 3D audio this filter hears the sound after its distance fade, else before it
                 float ratio = spatialized ? Mathf.Min(reach / Mathf.Max(roll, 0.0005f), 20f) : reach;
                 send = s.volume * ratio * owner.echoAmount * 0.55f;
             }
 
-            float through = Mathf.Max(_tDM, _tPM);
-            _tSL = send * Mathf.Lerp(1f, Mathf.Max(_tDL, _tPL), 0.75f);
-            _tSM = send * Mathf.Lerp(1f, through, 0.75f);
-            _tSH = send * Mathf.Lerp(1f, Mathf.Max(_tDH, _tPH), 0.75f);
+            _tSL = send * (EchoSet ? RawEcho[0] : Mathf.Lerp(1f, Mathf.Max(_tDL, _tPL), 0.75f));
+            _tSM = send * (EchoSet ? RawEcho[1] : Mathf.Lerp(1f, Mathf.Max(_tDM, _tPM), 0.75f));
+            _tSH = send * (EchoSet ? RawEcho[2] : Mathf.Lerp(1f, Mathf.Max(_tDH, _tPH), 0.75f));
             _sendOn = send > 0.00001f;
 
             Occlusion = 1f - Mathf.Clamp01(Mathf.Max(RawDirect[1], HasPath ? RawPath[1] : 0f));
         }
 
-        private static float ToDb(float g) => 20f * Mathf.Log10(Mathf.Max(g, 0.0001f));
-        private static float FromDb(float db) => db <= -79f ? 0f : Mathf.Pow(10f, db * 0.05f);
+        internal static float ToDb(float g) => 20f * Mathf.Log10(Mathf.Max(g, 0.0001f));
+        internal static float FromDb(float db) => db <= -79f ? 0f : Mathf.Pow(10f, db * 0.05f);
 
         private void OnAudioFilterRead(float[] data, int channels)
         {
