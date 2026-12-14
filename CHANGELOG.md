@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.32.0 (2026-12-13)
+
+### 3D audio
+
+- **Sound Preset.** 3D Audio Raycast Zone and Single Object start with a **Sound Preset**: **Realistic** (like real
+  life), **Gentle** (walls let more through, softer echoes, sound carries further between rooms) or **Heavy** (walls
+  block more, stronger echoes). It sets Wall Strength, Quietest Behind Walls, Echo Amount and Room Leak; change one of
+  them by hand and it shows **Custom**.
+- **3D Audio Rooms Settings.** One asset holds every value the room finding and the hearing use, in nine groups from
+  how high players step and jump to how sound blends at doorways. Each group says when to change it, and every value
+  you changed has a button that puts it back. Press **New** next to the zone's new **Rooms Settings** field, or use
+  **Assets > Create > ParelVR > 3D Audio Rooms Settings**. Several zones and worlds can share one; without one, the
+  defaults are used. **Hearing while playing** takes effect at once, even in Play mode; the other groups the next time
+  rooms are found.
+- **Every way in at once.** A sound in another room now reaches you through every doorway and window that leads to
+  you, each by its own way round, instead of only the nearest.
+- **Like The World** (Single Object): the sound hears exactly like the world's own sounds, with the settings of the
+  zone round it and the rooms where there are rooms. ParelVR's portals and avatar pedestals use it, so they sound like
+  part of your world.
+- **Rooms echo by how closed they are.** A hall with a wide entrance echoes less than a shut room of the same size, and
+  the Debugger's room labels show how closed each room is. Build the world again to get it; rooms found by 1.31.0
+  still work.
+- **Rooms are found more like you would call them.**
+  - Only air players can reach counts: where they walk, step and jump. Shut pockets inside walls and props are left
+    out.
+  - Eaves, porches and covered walkways with open sides are outdoors, and so is the air over a drop beside a roofed
+    walkway. A hut behind its doorway and an alcove off a hall stay rooms.
+  - Each doorway is one opening that fits its gap, also where doorways are close together or at an angle.
+- **Fixes**
+  - A Single Object's **Sound Size** now changes while playing.
+  - The room echo stays on the world's sound channel, so **World Volume** turns it down, even while a player talks or
+    a portal hums nearby.
+
+### Docs
+
+- The README points to the guides on the [ParelVR docs](https://docs-parelvr.parelllc.com/), and the
+  [3D audio guide](https://docs-parelvr.parelllc.com/creators/spatial-audio/) there is rewritten: a two-minute quick
+  start, what to change when rooms come out wrong, and every setting.
+- The Package Manager no longer lists a Starter Scripts sample that was not there.
+
 ## 1.31.0 (2026-12-11)
 
 ### 3D Audio Rooms (new)

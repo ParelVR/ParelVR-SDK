@@ -6,7 +6,8 @@ namespace ParelVR.SDK.Worlds.AudioRooms
 {
     /// <summary>
     /// The probes as listening spheres: finds which spheres a stretch of ray passes and how far it runs inside each.
-    /// Spheres are filed in every cell of a grid they reach, the cells as big as a sphere.
+    /// Spheres are filed in every cell of a grid they reach, the cells as big as a sphere. Only the part of a stretch inside
+    /// the box round all spheres is walked: rays fly hundreds of metres where no probe is.
     /// </summary>
     internal sealed class AudioRoomsReceivers
     {
@@ -14,6 +15,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
 
         private readonly Vector3[] _centres;
         private readonly float _radius, _cell;
+        private readonly Vector3 _min, _max;
         private readonly Dictionary<Vector3Int, List<int>> _cells = new Dictionary<Vector3Int, List<int>>();
 
         internal AudioRoomsReceivers(Vector3[] centres, float radius)
@@ -21,7 +23,16 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             _centres = centres;
             _radius = radius;
             _cell = radius * 2f;
-            for (int p = 0; p < centres.Length; p++) File(p);
+            _min = _max = centres.Length > 0 ? centres[0] : Vector3.zero;
+            for (int p = 0; p < centres.Length; p++)
+            {
+                File(p);
+                _min = Vector3.Min(_min, centres[p]);
+                _max = Vector3.Max(_max, centres[p]);
+            }
+
+            _min -= Vector3.one * radius;
+            _max += Vector3.one * radius;
         }
 
         internal float Volume => 4f / 3f * Mathf.PI * _radius * _radius * _radius;
@@ -34,10 +45,12 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             float length = d.magnitude;
             if (length < 1e-5f) return 0;
             Vector3 dir = d / length;
-            int steps = Mathf.Min(10000, Mathf.CeilToInt(length / (_cell * 0.5f)) + 1);
+            if (!Clip(from, dir, length, out float enter, out float leave)) return 0;
+            float span = leave - enter;
+            int steps = Mathf.Min(10000, Mathf.CeilToInt(span / (_cell * 0.5f)) + 1);
             for (int s = 0; s <= steps && count < probes.Length; s++)
             {
-                if (!_cells.TryGetValue(CellOf(from + dir * (length * s / steps)), out List<int> inCell)) continue;
+                if (!_cells.TryGetValue(CellOf(from + dir * (enter + span * s / steps)), out List<int> inCell)) continue;
                 foreach (int p in inCell)
                 {
                     float chord = probes.Slice(0, count).IndexOf(p) >= 0 ? 0f : Chord(from, dir, length, _centres[p]);
@@ -48,6 +61,27 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             }
 
             return count;
+        }
+
+        /// <summary>The part of a stretch inside the box round all spheres, as distances along it; false if it misses the box.</summary>
+        private bool Clip(Vector3 from, Vector3 dir, float length, out float enter, out float leave)
+        {
+            enter = 0f;
+            leave = length;
+            for (int axis = 0; axis < 3; axis++)
+            {
+                if (Mathf.Abs(dir[axis]) < 1e-6f)
+                {
+                    if (from[axis] < _min[axis] || from[axis] > _max[axis]) return false;
+                    continue;
+                }
+
+                float a = (_min[axis] - from[axis]) / dir[axis], b = (_max[axis] - from[axis]) / dir[axis];
+                enter = Mathf.Max(enter, Mathf.Min(a, b));
+                leave = Mathf.Min(leave, Mathf.Max(a, b));
+            }
+
+            return enter <= leave;
         }
 
         private float Chord(Vector3 from, Vector3 dir, float length, Vector3 centre)

@@ -12,10 +12,14 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         int[] to = new int[16], next = new int[16];
         long[] cap = new long[16];
 
+        /// <summary>After <see cref="Run"/>: the total flow, which is the capacity of a min-cut.</summary>
+        internal long Flow { get; private set; }
+
         internal void Reset(int nodeCount)
         {
             nodes = nodeCount;
             edges = 0;
+            Flow = 0;
             Fit(ref head, nodeCount);
             Fit(ref level, nodeCount);
             Fit(ref iter, nodeCount);
@@ -119,6 +123,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         {
             long flow = Infinite;
             for (int k = 0; k < depth; k++) flow = Math.Min(flow, cap[path[k]]);
+            Flow += flow;
             int saturated = depth;
             for (int k = 0; k < depth; k++)
             {

@@ -1,11 +1,12 @@
 using System;
 using System.Numerics;
+using ParelVR.WorldSDK;
 
 namespace ParelVR.SDK.Worlds.AudioRooms
 {
     /// <summary>
     /// The cell lattice of one zone's wave grid: the box of the zone and its opening-linked zones grown by a wall margin,
-    /// clipped to the zone's box grown by Reach, aligned to the tree origin. Indices include a one-cell halo around the
+    /// clipped to the zone's box grown by the reach, aligned to the tree origin. Indices include a one-cell halo around the
     /// counted cells, so cell (1, 1, 1) is the first counted one.
     /// </summary>
     internal readonly struct WaveBox
@@ -28,7 +29,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             CountZ = Math.Max(1, (int)(high.Z - low.Z));
         }
 
-        internal static WaveBox For(RoomSpace space, RoomZoning zoning, int zone, WaveSettings settings)
+        internal static WaveBox For(RoomSpace space, RoomZoning zoning, int zone, ParelAudioRoomsSettings.Waves settings)
         {
             var own = zoning.Zones[zone];
             Vector3 min = own.Min, max = own.Max;
@@ -39,11 +40,11 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 min = Vector3.Min(min, linked.Min);
                 max = Vector3.Max(max, linked.Max);
             }
-            var margin = new Vector3(WallMargin * settings.Cell);
-            var reach = new Vector3(settings.Reach);
+            var margin = new Vector3(WallMargin * settings.cell);
+            var reach = new Vector3(settings.reach);
             min = Vector3.Max(min - margin, own.Min - reach);
             max = Vector3.Min(max + margin, own.Max + reach);
-            return new WaveBox(space.Tree.Origin, min, max, settings.Cell);
+            return new WaveBox(space.Tree.Origin, min, max, settings.cell);
         }
 
         internal long Cells => (long)CountX * CountY * CountZ;

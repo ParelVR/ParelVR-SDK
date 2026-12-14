@@ -5,10 +5,9 @@ using UnityEngine.SceneManagement;
 
 namespace ParelVR.SDK.Worlds.AudioRooms
 {
-    /// <summary>Where to look for rooms in a scene, which layers block sound there, and where sound is sure to be.</summary>
+    /// <summary>Which layers block sound, where players start, where to look for floors, and the area the bake covers.</summary>
     internal static class AudioRoomsArea
     {
-        private const float WholeWorldReach = 150f;
 
         internal static int Mask(List<ParelRaycastAudio> owners)
         {
@@ -18,12 +17,42 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             return mask != 0 ? mask : ParelRaycastAudio.DefaultOccluderMask;
         }
 
-        internal static Bounds Of(Scene scene, List<ParelRaycastAudio> owners, List<ParelAudioRoom> rooms)
+        /// <summary>Where players arrive: spawn points and both ends of local portals.</summary>
+        internal static List<Vector3> Starts(Scene scene)
         {
-            bool any = false;
-            var area = new Bounds();
-            foreach (ParelRaycastAudio o in owners) Grow(ref area, ref any, AreaOf(scene, o));
+            var starts = new List<Vector3>();
+            foreach (ParelVRSpawnPoint s in AudioRoomsBaker.InScene<ParelVRSpawnPoint>(scene))
+                if (s.isActiveAndEnabled && s.EnabledForRuntime) starts.Add(s.transform.position);
+            foreach (ParelVRLocalPortalEnd p in AudioRoomsBaker.InScene<ParelVRLocalPortalEnd>(scene)) starts.Add(p.transform.position);
+            return starts;
+        }
+
+        /// <summary>
+        /// Where to look for floors: round everything but wide flat ground, the starts, the Room boxes and the 3D Audio
+        /// areas, searchReach further out, within the world.
+        /// </summary>
+        internal static Bounds ScanRegion(AudioRoomsGeometry g, List<Vector3> starts, List<ParelRaycastAudio> owners, List<ParelAudioRoom> rooms, float searchReach)
+        {
+            bool any = g.AnyBuilt;
+            Bounds region = g.AnyBuilt ? g.Built : g.World;
+            foreach (Vector3 p in starts) Grow(ref region, ref any, new Bounds(p, Vector3.one));
+            foreach (ParelAudioRoom r in rooms) Grow(ref region, ref any, r.WorldBounds);
+            foreach (ParelRaycastAudio o in owners)
+                if (o is ParelRaycastAudioZone zone) Grow(ref region, ref any, ZoneBounds(zone));
+            region.Expand(new Vector3(2f * searchReach, 0f, 2f * searchReach));
+            Vector3 min = Vector3.Max(region.min, g.World.min), max = Vector3.Min(region.max, g.World.max);
+            region.SetMinMax(new Vector3(min.x, g.World.min.y, min.z), new Vector3(Mathf.Max(min.x, max.x), g.World.max.y, Mathf.Max(min.z, max.z)));
+            return region;
+        }
+
+        /// <summary>The playable floors and the air over them, and every Room box; the 3D Audio areas when no floor is playable.</summary>
+        internal static Bounds Of(AudioRoomsFloors floors, List<ParelRaycastAudio> owners, List<ParelAudioRoom> rooms)
+        {
+            bool any = floors.PlayableBounds(out Bounds area);
             foreach (ParelAudioRoom r in rooms) Grow(ref area, ref any, r.WorldBounds);
+            if (any) return area;
+            foreach (ParelRaycastAudio o in owners)
+                if (o is ParelRaycastAudioZone zone) Grow(ref area, ref any, ZoneBounds(zone));
             return area;
         }
 
@@ -34,9 +63,8 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             any = true;
         }
 
-        private static Bounds AreaOf(Scene scene, ParelRaycastAudio owner)
+        private static Bounds ZoneBounds(ParelRaycastAudioZone zone)
         {
-            if (!(owner is ParelRaycastAudioZone zone)) return WorldAround(scene, owner.transform.position);
             switch (zone.shape)
             {
                 case ParelRaycastAudioZone.ZoneShape.Sphere:
@@ -44,38 +72,12 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                     float r = zone.radius * Mathf.Max(Mathf.Abs(sc.x), Mathf.Max(Mathf.Abs(sc.y), Mathf.Abs(sc.z)));
                     return new Bounds(zone.transform.TransformPoint(zone.center), Vector3.one * (2f * r));
                 case ParelRaycastAudioZone.ZoneShape.Colliders:
-                    return CollidersBounds(zone.GetComponentsInChildren<Collider>(), zone.transform.position);
+                    var b = new Bounds(zone.transform.position, Vector3.one);
+                    foreach (Collider c in zone.GetComponentsInChildren<Collider>()) b.Encapsulate(c.bounds);
+                    return b;
                 default:
                     return ParelAudioRoom.BoxBounds(zone.transform, zone.center, zone.size);
             }
-        }
-
-        private static Bounds WorldAround(Scene scene, Vector3 p)
-        {
-            var reach = new Bounds(p, Vector3.one * (2f * WholeWorldReach));
-            var all = new List<Collider>();
-            foreach (Collider c in AudioRoomsBaker.InScene<Collider>(scene))
-                if (!c.isTrigger && reach.Intersects(c.bounds)) all.Add(c);
-            Bounds b = CollidersBounds(all.ToArray(), p);
-            b.SetMinMax(Vector3.Max(b.min, reach.min), Vector3.Min(b.max, reach.max));
-            return b;
-        }
-
-        private static Bounds CollidersBounds(Collider[] colliders, Vector3 fallback)
-        {
-            var b = new Bounds(fallback, Vector3.one);
-            foreach (Collider c in colliders) b.Encapsulate(c.bounds);
-            return b;
-        }
-
-        /// <summary>Points that must end up in a zone: every sound in the area and the middle of every Room box.</summary>
-        internal static List<System.Numerics.Vector3> Seeds(Scene scene, Bounds area, List<ParelAudioRoom> rooms)
-        {
-            var seeds = new List<System.Numerics.Vector3>();
-            foreach (AudioSource s in AudioRoomsBaker.InScene<AudioSource>(scene))
-                if (area.Contains(s.transform.position)) seeds.Add(s.transform.position.ToNumerics());
-            foreach (ParelAudioRoom r in rooms) seeds.Add(r.WorldBounds.center.ToNumerics());
-            return seeds;
         }
     }
 }

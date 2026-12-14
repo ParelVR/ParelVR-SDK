@@ -64,6 +64,9 @@ namespace ParelVR.WorldSDK
 
         private float _savedBlend;
         private bool _savedSpatialize, _savedPost, _saved, _playerVoice;
+
+        /// <summary>Whether the sound is a player's voice.</summary>
+        internal bool PlayerVoice => _playerVoice;
         private Collider[] _ownColliders = new Collider[0];
         private float _nextOwnLook;
 

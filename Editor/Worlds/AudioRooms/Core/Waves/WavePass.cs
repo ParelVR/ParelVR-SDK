@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using ParelVR.WorldSDK;
 
 namespace ParelVR.SDK.Worlds.AudioRooms
 {
@@ -11,13 +12,13 @@ namespace ParelVR.SDK.Worlds.AudioRooms
     {
         /// <summary>
         /// beta[z] is the wall admittance for zone z (normalized specific admittance, 0..1, see <see cref="WaveAbsorption"/>); duration[z] the seconds to run
-        /// for z, capped by MaxDuration (a null array runs MaxDuration). skip may be null. Returns one result per zone: null
+        /// for z, capped by the longest run (a null array runs the longest run). skip may be null. Returns one result per zone: null
         /// for zones skipped, over the cell budget, or with no probe in air. progress gets (done, total) zones on this thread.
         /// </summary>
-        public static WaveZoneResult[] Run(RoomSpace space, RoomZoning zoning, WaveSettings settings, bool[] skip, float[] beta, float[] duration, Action<int, int> progress)
+        public static WaveZoneResult[] Run(RoomSpace space, RoomZoning zoning, ParelAudioRoomsSettings.Waves settings, bool[] skip, float[] beta, float[] duration,
+            Action<int, int> progress)
         {
             if (beta == null || beta.Length < zoning.ZoneCount) throw new ArgumentException("beta needs one value per zone.");
-            settings ??= new WaveSettings();
             var results = new WaveZoneResult[zoning.ZoneCount];
             int total = 0, done = 0;
             for (int z = 0; z < results.Length; z++)
@@ -31,17 +32,17 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             return results;
         }
 
-        static WaveZoneResult RunZone(RoomSpace space, RoomZoning zoning, WaveSettings settings, float[] beta, int zone, float seconds)
+        static WaveZoneResult RunZone(RoomSpace space, RoomZoning zoning, ParelAudioRoomsSettings.Waves settings, float[] beta, int zone, float seconds)
         {
             var clock = Stopwatch.StartNew();
             var box = WaveBox.For(space, zoning, zone, settings);
-            if (box.Cells > settings.CellBudget) return null;
+            if (box.Cells > settings.cellBudget * 1e6) return null;
             var grid = WaveGrid.Build(space, zoning, zone, box, beta);
-            var sources = WaveSources.Pick(space, zoning, grid, zone, settings.SourcesPerZone);
+            var sources = WaveSources.Pick(space, zoning, grid, zone, settings.sourcesPerRoom);
             if (sources.Count == 0) return null;
             int steps = grid.StepsFor(seconds);
             var receivers = WaveReceivers.Find(space, zoning, grid, zone, steps);
-            using var solver = new WaveSolver(grid, settings.CutoffHz);
+            using var solver = new WaveSolver(grid, settings.cutoffHz);
             foreach (var source in sources) solver.Run(receivers, source.Cell, source.At, steps);
             return new WaveZoneResult
             {
@@ -55,10 +56,10 @@ namespace ParelVR.SDK.Worlds.AudioRooms
 
         static bool Skipped(bool[] skip, int zone) => skip != null && skip[zone];
 
-        static float Seconds(WaveSettings settings, float[] duration, int zone)
+        static float Seconds(ParelAudioRoomsSettings.Waves settings, float[] duration, int zone)
         {
-            float wanted = duration != null && duration[zone] > 0 ? duration[zone] : settings.MaxDuration;
-            return Math.Min(wanted, settings.MaxDuration);
+            float wanted = duration != null && duration[zone] > 0 ? duration[zone] : settings.longestRun;
+            return Math.Min(wanted, settings.longestRun);
         }
     }
 }

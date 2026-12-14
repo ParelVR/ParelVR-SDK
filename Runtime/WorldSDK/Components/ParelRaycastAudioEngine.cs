@@ -27,6 +27,7 @@ namespace ParelVR.WorldSDK
         private const int ProbeCount = 32;
         private const float ProbeReach = 45f;
         private const float PlaneReach = 35f;
+        private const float HoldMargin = 0.5f;
         private const int MaxCandidates = ProbeCount * 4;
         private static readonly float[] AirDbPerMeter = { 0.001f, 0.006f, 0.06f };
         private static readonly float[] BendDb = { 2.5f, 6f, 11f };
@@ -37,7 +38,7 @@ namespace ParelVR.WorldSDK
         private static readonly List<ParelRaycastAudio> Owners = new List<ParelRaycastAudio>();
         private static readonly List<ParelRaycastAudioZone> Zones = new List<ParelRaycastAudioZone>();
         private static readonly List<ParelRaycastAudioVoice> Voices = new List<ParelRaycastAudioVoice>();
-        private static readonly Dictionary<AudioSource, ParelRaycastAudioVoice> BySource = new Dictionary<AudioSource, ParelRaycastAudioVoice>();
+        internal static readonly Dictionary<AudioSource, ParelRaycastAudioVoice> BySource = new Dictionary<AudioSource, ParelRaycastAudioVoice>();
         private static readonly Dictionary<Collider, ParelAcoustic> Materials = new Dictionary<Collider, ParelAcoustic>();
         private static readonly Dictionary<AudioSource, float> Skipped = new Dictionary<AudioSource, float>();
         private static readonly Dictionary<AudioSource, AnimationCurve> Curves = new Dictionary<AudioSource, AnimationCurve>();
@@ -324,13 +325,15 @@ namespace ParelVR.WorldSDK
             if (Materials.Count > 4096) Materials.Clear();
             if (Skipped.Count > 4096) Skipped.Clear();
 
-            // the echo tail plays on the same mixer channel as the world's sounds (so World Volume turns it down too)
+            // the echo tail plays on the same mixer channel as the world's own sounds (so World Volume turns it down too),
+            // not on that of players' voices or of the game's sounds that only hear like the world
             if (_bus != null)
             {
                 for (int i = 0; i < Voices.Count; i++)
                 {
                     ParelRaycastAudioVoice v = Voices[i];
-                    if (v == null || v.Source == null || v.Source.outputAudioMixerGroup == null) continue;
+                    if (v == null || v.Source == null || v.Source.outputAudioMixerGroup == null || v.PlayerVoice) continue;
+                    if (v.Owner is ParelRaycastAudioObject { likeTheWorld: true }) continue;
                     if (_bus.outputAudioMixerGroup != v.Source.outputAudioMixerGroup)
                         _bus.outputAudioMixerGroup = v.Source.outputAudioMixerGroup;
                     break;
@@ -358,18 +361,7 @@ namespace ParelVR.WorldSDK
                 if (v != null && (v.IsArea || !(v.Owner is ParelRaycastAudioZone))) continue;
 
                 ParelRaycastAudioZone holder = v != null ? (ParelRaycastAudioZone)v.Owner : null;
-                Vector3 p = s.transform.position;
-                ParelRaycastAudioZone best = null;
-                // a sound stays with its zone until it is well out of it, so it doesn't flicker on the edge
-                if (holder != null && holder.isActiveAndEnabled && holder.takeEverySound && holder.Contains(p, 0.5f)) best = holder;
-                else
-                    for (int z = 0; z < Zones.Count; z++)
-                    {
-                        ParelRaycastAudioZone zone = Zones[z];
-                        if (zone == null || !zone.isActiveAndEnabled || !zone.takeEverySound || !zone.Contains(p, 0f)) continue;
-                        best = zone;
-                        break;
-                    }
+                ParelRaycastAudioZone best = ZoneHolding(holder, s.transform.position);
 
                 if (best != null && v == null)
                 {
@@ -389,6 +381,31 @@ namespace ParelVR.WorldSDK
 
                 if (best != null && v == null) Attach(best, s, best.SizeFor(s), false);
             }
+        }
+
+        /// <summary>
+        /// The 3D Audio Zone that takes the world's sounds at a point, where a sound in <paramref name="holder"/> stays
+        /// until it is HoldMargin out of it, so it does not flicker on the edge.
+        /// </summary>
+        internal static ParelRaycastAudioZone ZoneHolding(ParelRaycastAudioZone holder, Vector3 p) =>
+            holder != null && holder.isActiveAndEnabled && holder.takeEverySound && holder.Contains(p, HoldMargin) ? holder : ZoneAround(p);
+
+        /// <summary>The occluder mask again, after a component's Occluders changed.</summary>
+        internal static void MaskChanged()
+        {
+            if (_instance != null) _instance.RefreshMask();
+        }
+
+        /// <summary>The 3D Audio Zone that takes the world's sounds at a point; null where none does.</summary>
+        internal static ParelRaycastAudioZone ZoneAround(Vector3 p)
+        {
+            for (int z = 0; z < Zones.Count; z++)
+            {
+                ParelRaycastAudioZone zone = Zones[z];
+                if (zone != null && zone.isActiveAndEnabled && zone.takeEverySound && zone.Contains(p, 0f)) return zone;
+            }
+
+            return null;
         }
 
         // ------------------------------------------------------------------ listener
@@ -475,14 +492,17 @@ namespace ParelVR.WorldSDK
         }
 
         // Sabine: RT60 = 0.161 V / (S a + 4 m V). The probes' mean distance to the walls stands in for the room's mean
-        // free path (4 V / S), and the sky counts as a surface that soaks up everything.
+        // free path (4 V / S), and the sky counts as a surface that soaks up everything. A baked room's enclosure is the
+        // share of its echo energy its own surfaces keep, so the tail's amplitude follows its square root.
         private void PublishRoom(float dt)
         {
-            if (!_rooms.Tail(out float closed, out float rtLow, out float rtHigh)) ProbedRoom(out closed, out rtLow, out rtHigh);
+            bool baked = _rooms.Tail(out float closed, out float rtLow, out float rtHigh);
+            if (!baked) ProbedRoom(out closed, out rtLow, out rtHigh);
             float k = 1f - Mathf.Exp(-dt / 0.5f);
             _rtLow += (rtLow - _rtLow) * k;
             _rtHigh += (rtHigh - _rtHigh) * k;
-            float wet = closed * closed * closed * Mathf.Clamp(Mathf.Sqrt(_rtLow / 0.8f), 0.6f, 1.5f);
+            float shut = baked ? Mathf.Sqrt(closed) : closed * closed * closed;
+            float wet = shut * Mathf.Clamp(Mathf.Sqrt(_rtLow / 0.8f), 0.6f, 1.5f);
             _wet += (wet - _wet) * k;
         }
 
@@ -561,7 +581,7 @@ namespace ParelVR.WorldSDK
                 for (int i = 0; i < n; i++)
                 {
                     float w = i == 0 ? 2f : 1f;
-                    Transmit(ear, _targets[i], v, owner, mask, out float a, out float b, out float c);
+                    _rays += Transmit(ear, _targets[i], v, owner, mask, out float a, out float b, out float c);
                     eL += w * a * a;
                     eM += w * b * b;
                     eH += w * c * c;
@@ -612,35 +632,44 @@ namespace ParelVR.WorldSDK
             }
         }
 
-        private void Transmit(Vector3 ear, Vector3 target, ParelRaycastAudioVoice v, ParelRaycastAudio owner, int mask,
-            out float tL, out float tM, out float tH)
+        /// <summary>
+        /// One muffling ray from the ear to a point of the sound: the strongest wall on it per band, each wall it meets
+        /// put in <paramref name="walls"/> when given. Returns the rays cast.
+        /// </summary>
+        internal static int Transmit(Vector3 ear, Vector3 target, ParelRaycastAudioVoice v, ParelRaycastAudio owner, int mask,
+            out float tL, out float tM, out float tH, List<ParelAudioWall> walls = null)
         {
             tL = tM = tH = 1f;
             Vector3 dir = target - ear;
             float len = dir.magnitude;
-            if (len < 0.1f) return;
+            if (len < 0.1f) return 0;
             dir /= len;
             // a hit right at the sound is its own body
             float remaining = len - Mathf.Min(0.08f + v.Radius * 0.25f, len * 0.5f);
             Vector3 from = ear;
             float ws = owner.wallStrength;
+            int rays = 0;
             for (int k = 0; k < 6 && remaining > 0.01f; k++)
             {
-                _rays++;
+                rays++;
                 if (!Physics.Raycast(from, dir, out RaycastHit hit, remaining, mask, QueryTriggerInteraction.Ignore)) break;
                 float strength = v.IsOwn(hit.collider) ? 0f : ws * BlockWeight(hit.collider);
                 if (strength > 0f)
                 {
                     ParelAcoustic m = MaterialOf(hit.collider);
+                    float mid = Mathf.Pow(m.tM, strength);
                     tL = Mathf.Min(tL, Mathf.Pow(m.tL, strength));
-                    tM = Mathf.Min(tM, Mathf.Pow(m.tM, strength));
+                    tM = Mathf.Min(tM, mid);
                     tH = Mathf.Min(tH, Mathf.Pow(m.tH, strength));
+                    walls?.Add(new ParelAudioWall(hit.collider, hit.point, mid));
                 }
 
                 float step = hit.distance + 0.02f;
                 from += dir * step;
                 remaining -= step;
             }
+
+            return rays;
         }
 
         // Nothing but the sound's own body between a and b (b near the sound: stop short of its body).

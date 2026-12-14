@@ -10,6 +10,8 @@ namespace ParelVR.SDK.Worlds.AudioRooms
     /// </summary>
     internal static class AudioRoomsDebugSounds
     {
+        private static readonly Vector3[] Corners = new Vector3[2];
+
         internal static void Draw(ParelAudioRoomsData data)
         {
             Transform ear = ParelRaycastAudioEngine.Ear();
@@ -21,28 +23,21 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 if (v.Owner.hearing != ParelRaycastAudio.Hearing.Rooms) continue;
                 Vector3 at = v.Source.transform.position;
                 if (!data.Contains(at)) continue;
-                DrawVoice(v, e, at);
+                DrawVoice(new ParelHeardSound(v), e, at);
             }
         }
 
-        private static void DrawVoice(ParelRaycastAudioVoice v, Vector3 ear, Vector3 at)
+        private static void DrawVoice(ParelHeardSound s, Vector3 ear, Vector3 at)
         {
-            float through = v.RawDirect[1];
-            Handles.color = AudioRoomsDebugColours.Level(through);
+            Handles.color = ParelAudioRoomsColours.Level(s.Straight);
             Handles.DrawDottedLine(ear, at, 3f);
-            string text = $"{v.Source.name}  straight {Db(through)}";
-            if (v.HasPath)
+            if (s.Corners(Corners) > 0)
             {
-                Handles.color = AudioRoomsDebugColours.Level(v.RawPath[1]);
-                Handles.DrawAAPolyLine(3f, ear, v.PathPoint, at);
-                text += $"  round {Db(v.RawPath[1])} (+{v.PathExtra:0.0} m)";
+                Handles.color = ParelAudioRoomsColours.Level(s.Round);
+                Handles.DrawAAPolyLine(3f, ear, Corners[0], at);
             }
 
-            if (v.EchoSet) text += $"  echo {Db(v.RawEcho[1])}";
-
-            Handles.Label(at + Vector3.up * 0.3f, text, EditorStyles.whiteMiniLabel);
+            Handles.Label(at + Vector3.up * 0.3f, s.Describe(), EditorStyles.whiteMiniLabel);
         }
-
-        private static string Db(float gain) => gain <= 0.0011f ? "silent" : $"{ParelRaycastAudioVoice.ToDb(gain):0} dB";
     }
 }

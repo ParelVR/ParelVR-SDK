@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using UnityEngine;
 
 namespace ParelVR.WorldSDK
@@ -54,6 +55,10 @@ namespace ParelVR.WorldSDK
         [Tooltip("Rooms: when the world is built, also work out the bass with a wave simulation, so low sounds bend round " +
                  "doorways and corners and fill rooms the way they really do. Makes building slower.")]
         public bool bakeBassWithWaves;
+        [Tooltip("Rooms: a 3D Audio Rooms Settings asset holding every value the room finding and the hearing work with, " +
+                 "in groups from how high players jump to how sound blends at doorways. Several zones and worlds can share " +
+                 "one. Empty = the defaults. Make one with Assets > Create > ParelVR > 3D Audio Rooms Settings.")]
+        public ParelAudioRoomsSettings roomsSettings;
 
         [Header("3D audio")]
         [Tooltip("Play through the headset's 3D audio, the same as players' voices. Off = Unity's plain left/right panning.")]
@@ -84,6 +89,24 @@ namespace ParelVR.WorldSDK
         public bool roomEcho = true;
         [Tooltip("How strong the reflections and the echo tail are. 1 = like real life.")]
         [Range(0f, 2f)] public float echoAmount = 1f;
+
+        /// <summary>Every setting this class holds: how a sound hears, muffles through walls, finds its way round and echoes.</summary>
+        private static readonly FieldInfo[] HearingFields =
+            typeof(ParelRaycastAudio).GetFields(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+
+        /// <summary>Takes another's hearing settings.</summary>
+        internal void CopyHearing(ParelRaycastAudio from)
+        {
+            foreach (FieldInfo f in HearingFields) f.SetValue(this, f.GetValue(from));
+        }
+
+        /// <summary>This component's own hearing settings, to put back with <see cref="RestoreHearing"/>.</summary>
+        internal object[] SaveHearing() => Array.ConvertAll(HearingFields, f => f.GetValue(this));
+
+        internal void RestoreHearing(object[] saved)
+        {
+            for (int i = 0; i < HearingFields.Length; i++) HearingFields[i].SetValue(this, saved[i]);
+        }
 
         /// <summary>The quietest a sound gets behind walls in one band (lows lose less, highs more), as a gain.</summary>
         internal float Quietest(int band) =>

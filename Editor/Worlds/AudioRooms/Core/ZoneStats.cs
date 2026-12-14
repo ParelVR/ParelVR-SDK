@@ -6,7 +6,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
     /// <summary>Per-zone volume, bounds, centre and flags from the kept leaves.</summary>
     internal static class ZoneStats
     {
-        internal static RoomZone[] Measure(RoomTree tree, bool[] kept, int[] zone, List<int> forcedOfZone, IReadOnlyList<ForcedRoom> rooms)
+        internal static RoomZone[] Measure(RoomTree tree, bool[] kept, int[] zone, List<int> forcedOfZone, List<bool> openOfZone, IReadOnlyList<ForcedRoom> rooms)
         {
             int count = forcedOfZone.Count;
             var zones = new RoomZone[count];
@@ -17,6 +17,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 zones[z].Max = new Vector3(float.NegativeInfinity);
                 zones[z].Forced = forcedOfZone[z] >= 0;
                 zones[z].ForcedOutdoors = forcedOfZone[z] >= 0 && rooms[forcedOfZone[z]].Outdoors;
+                zones[z].Open = openOfZone[z];
             }
             for (int i = 0; i < tree.LeafCount; i++)
             {

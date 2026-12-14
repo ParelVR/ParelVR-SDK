@@ -1,20 +1,30 @@
 using System.Collections.Generic;
 using System.Linq;
+using ParelVR.WorldSDK;
 
 namespace ParelVR.SDK.Worlds.AudioRooms
 {
-    /// <summary>Region merging of probes into zones: Room boxes and touching open-sky probes first, then closest adjacent clusters below SplitDb, then tiny zones join their closest neighbour.</summary>
+    /// <summary>
+    /// Region merging of probes into zones: Room boxes and touching open-sky probes first, then the closest adjacent
+    /// covered clusters below the split level, then covered clusters with no probe deep under their roof and a wide border
+    /// with the open air open up and join it (eaves, a strip under the roof along a wall, a small porch: no room there),
+    /// before any cut sets a room's border against them, then tiny zones join their closest neighbour of their kind, else
+    /// their biggest.
+    /// </summary>
     internal static partial class ZoneMerging
     {
         /// <summary>Returns the zone of every probe; zones are numbered by their lowest probe index.</summary>
-        internal static int[] Run(RoomSpace space, float[,] profileDb, IReadOnlyList<ForcedRoom> rooms, RoomZoningSettings settings, bool[] open, out List<int> forcedOfZone)
+        internal static int[] Run(RoomSpace space, float[,] profileDb, int[] rowOfProbe, IReadOnlyList<ForcedRoom> rooms, ParelAudioRoomsSettings.Splitting splitting, bool[] open,
+            bool[] deep, LeafCheck sky, LeafCheck roof, out List<int> forcedOfZone, out List<bool> openOfZone)
         {
-            var clusters = new ZoneClusters(space, profileDb, settings.HeardDb);
+            var clusters = new ZoneClusters(space, profileDb, rowOfProbe, open, splitting.heardDb);
             PreMerge(space, rooms, clusters);
-            if (open != null) MergeOpen(space, open, clusters);
-            MergeSimilar(clusters, settings.SplitDb);
-            AbsorbTiny(clusters, settings.MinZoneVolume);
-            return Number(clusters, out forcedOfZone);
+            MergeOpen(space, clusters);
+            MergeSimilar(clusters, splitting.splitDb);
+            OpenShallow(space, clusters, deep, sky, roof, splitting.wideShare);
+            MergeOpen(space, clusters);
+            AbsorbTiny(clusters, splitting.smallestRoom);
+            return Number(clusters, out forcedOfZone, out openOfZone);
         }
 
         static void PreMerge(RoomSpace space, IReadOnlyList<ForcedRoom> rooms, ZoneClusters clusters)
@@ -30,19 +40,19 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                     else root = c;
                     if (clusters.Forced[root] < 0) clusters.Forced[root] = r;
                 }
+
+                if (root >= 0 && clusters.Forced[root] == r) clusters.SetOpen(root, rooms[r].Outdoors);
             }
         }
 
-        static void MergeOpen(RoomSpace space, bool[] open, ZoneClusters clusters)
+        static void MergeOpen(RoomSpace space, ZoneClusters clusters)
         {
-            for (int p = 0; p < open.Length; p++)
+            for (int p = 0; p < space.Probes.Length; p++)
             {
-                if (!open[p]) continue;
                 foreach (int n in space.ProbeNeighbours[p])
                 {
-                    if (!open[n]) continue;
                     int a = clusters.Find(p), b = clusters.Find(n);
-                    if (a != b && clusters.CanMerge(a, b)) clusters.Merge(a, b);
+                    if (a != b && clusters.Open[a] && clusters.Open[b] && clusters.CanMerge(a, b)) clusters.Merge(a, b);
                 }
             }
         }
@@ -59,29 +69,36 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 foreach (int c in tiny)
                 {
                     if (!clusters.Alive(c) || clusters.Volume[c] >= minVolume) continue;
-                    clusters.Merge(c, Closest(clusters, c));
+                    clusters.Merge(c, Target(clusters, c));
                     changed = true;
                 }
             }
         }
 
-        static int Closest(ZoneClusters clusters, int c)
+        /// <summary>The neighbour of the same kind with the closest profile, else the biggest neighbour.</summary>
+        static int Target(ZoneClusters clusters, int c)
         {
             int best = -1;
             float bestDistance = float.PositiveInfinity;
-            foreach (int n in clusters.Neighbours[c].OrderBy(n => n))
+            var neighbours = clusters.Neighbours[c].OrderBy(n => n).ToList();
+            foreach (int n in neighbours)
             {
-                float d = clusters.Distance(c, n);
+                float d = clusters.CanMerge(c, n) ? clusters.Distance(c, n) : float.PositiveInfinity;
                 if (d < bestDistance) (best, bestDistance) = (n, d);
             }
+
+            if (best >= 0) return best;
+            foreach (int n in neighbours)
+                if (best < 0 || clusters.Volume[n] > clusters.Volume[best]) best = n;
             return best;
         }
 
-        static int[] Number(ZoneClusters clusters, out List<int> forcedOfZone)
+        static int[] Number(ZoneClusters clusters, out List<int> forcedOfZone, out List<bool> openOfZone)
         {
             var zoneOfRoot = new Dictionary<int, int>();
             var zoneOfProbe = new int[clusters.Size];
             forcedOfZone = new List<int>();
+            openOfZone = new List<bool>();
             for (int p = 0; p < zoneOfProbe.Length; p++)
             {
                 int root = clusters.Find(p);
@@ -90,9 +107,12 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                     zone = zoneOfRoot.Count;
                     zoneOfRoot.Add(root, zone);
                     forcedOfZone.Add(clusters.Forced[root]);
+                    openOfZone.Add(clusters.Open[root]);
                 }
+
                 zoneOfProbe[p] = zone;
             }
+
             return zoneOfProbe;
         }
     }

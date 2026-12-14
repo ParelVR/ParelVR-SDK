@@ -91,14 +91,38 @@ namespace ParelVR.SDK.Worlds.AudioRooms
 
             var clock = Stopwatch.StartNew();
             List<ParelAudioOpening> doors = InScene<ParelAudioOpening>(scene);
-            AudioRoomsFind found = AudioRoomsFind.Run(scene, owners, InScene<ParelAudioRoom>(scene));
-            ParelAudioRoomsData fresh = AudioRoomsAssemble.ToData(found, doors);
-            string waves = owners.Exists(o => o.bakeBassWithWaves) ? AudioRoomsWaveRefine.Apply(found, fresh) : "";
-            ParelAudioRoomsData data = Save(scene, fresh);
-            Store(scene, holder, data, doors);
-            return $"[ParelVR SDK] 3D Audio Rooms in {scene.name}: {data.zones.Length} rooms, {data.openings.Length} openings, " +
-                   $"{data.walls.Length} walls, {found.Space.Probes.Length} probes, {found.Space.Tree.MinLeaf * 100f:0.#} cm detail, " +
-                   $"{clock.Elapsed.TotalSeconds:0.0} s.{waves}{found.Warning}\n  Steps start at: {found.Times}";
+            ParelAudioRoomsSettings chosen = Settings(owners, out string clash);
+            ParelAudioRoomsSettings settings = chosen != null ? chosen : ScriptableObject.CreateInstance<ParelAudioRoomsSettings>();
+            try
+            {
+                AudioRoomsFind found = AudioRoomsFind.Run(scene, owners, InScene<ParelAudioRoom>(scene), settings);
+                ParelAudioRoomsData fresh = AudioRoomsAssemble.ToData(found, doors);
+                string waves = owners.Exists(o => o.bakeBassWithWaves) ? AudioRoomsWaveRefine.Apply(found, fresh) : "";
+                ParelAudioRoomsData data = Save(scene, fresh);
+                Store(scene, holder, data, doors, chosen);
+                return $"[ParelVR SDK] 3D Audio Rooms in {scene.name}: {data.zones.Length} rooms, {data.openings.Length} openings, " +
+                       $"{data.walls.Length} walls, {found.Space.Probes.Length} probes, {found.Space.Tree.MinLeaf * 100f:0.#} cm detail, " +
+                       $"{clock.Elapsed.TotalSeconds:0.0} s.{waves}{found.Warning}{clash}\n  Steps start at: {found.Times}";
+            }
+            finally
+            {
+                if (chosen == null) Object.DestroyImmediate(settings);
+            }
+        }
+
+        /// <summary>The Rooms Settings the components point at; with several different ones, the first and a note.</summary>
+        private static ParelAudioRoomsSettings Settings(List<ParelRaycastAudio> owners, out string clash)
+        {
+            ParelAudioRoomsSettings first = null;
+            clash = "";
+            foreach (ParelRaycastAudio o in owners)
+            {
+                if (o.roomsSettings == null) continue;
+                if (first == null) first = o.roomsSettings;
+                else if (o.roomsSettings != first) clash = $" The 3D Audio components point at different Rooms Settings; '{first.name}' was used.";
+            }
+
+            return first;
         }
 
         internal static List<T> InScene<T>(Scene scene) where T : Component
@@ -127,7 +151,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             return existing;
         }
 
-        private static void Store(Scene scene, ParelAudioRoomsBake holder, ParelAudioRoomsData data, List<ParelAudioOpening> doors)
+        private static void Store(Scene scene, ParelAudioRoomsBake holder, ParelAudioRoomsData data, List<ParelAudioOpening> doors, ParelAudioRoomsSettings settings)
         {
             if (holder == null)
             {
@@ -138,6 +162,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
 
             holder.data = data;
             holder.doors = doors.ToArray();
+            holder.settings = settings;
             foreach (ParelAudioOpening door in doors)
             {
                 Undo.RecordObject(door, "Find 3D Audio Rooms");

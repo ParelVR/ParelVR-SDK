@@ -2,9 +2,13 @@
 
 The SDK for making ParelVR content in Unity: avatars, worlds, and world scripts written in VoltCS.
 
+**New here? Read [Your first world](https://docs-parelvr.parelllc.com/creators/quickstart/)**: from an empty Unity
+project to a world your friends can walk around in, in about 15 minutes. Every guide is on the
+[ParelVR docs](https://docs-parelvr.parelllc.com/), also under **ParelVR SDK > Help > Documentation** in Unity.
+
 ## Requirements
 
-Unity 6 (6000.0 or newer).
+Unity 6 (6000.0 or newer; the SDK recommends 6000.4.11f1, the version ParelVR itself is built with).
 
 ## Install
 
@@ -24,19 +28,20 @@ install Git, then close and reopen Unity Hub and Unity so they see it, or use th
 **From a .unitypackage**: download `ParelVR-SDK-<version>.unitypackage` from the releases and use
 Assets > Import Package > Custom Package.
 
-## What is inside
+A **ParelVR SDK** menu appears at the top of Unity. **ParelVR SDK > Show Control Panel** signs you in, checks your
+avatar or world, builds it and uploads it.
 
-| Folder | Contents |
+## Guides
+
+| You want to | Read |
 |---|---|
-| `Runtime/` | Components you put on avatars and worlds |
-| `Editor/` | The ParelVR control panel: sign in, build, upload |
-| `Rendering/` | ParelVR Rendering (PVRP): the ParelVR shader library (incl. Subsurface and Layered Lit), URP / HDRP conversion with volumetric fog, baked decals and post-processing, no-pink fallbacks, compatibility reports |
-| `Volt/` | VoltCS tooling and the in-editor simulator |
-| `Assemblies/` | The Volt runtime and the ParelVR scripting API |
-| `API/` | The API registry this SDK was built with |
-| `Compiler/` | The VoltCS compiler |
-| `Documentation~/` | Guides and the API reference |
-| `Samples~/` | An example world and starter scripts |
+| Make your first world | [Your first world](https://docs-parelvr.parelllc.com/creators/quickstart/) |
+| Set up and upload an avatar | [Set up an avatar](https://docs-parelvr.parelllc.com/creators/avatar-setup/) |
+| Script buttons, doors and games | [Your first script](https://docs-parelvr.parelllc.com/scripting/volt-first-script/) |
+| Make sound behave like the real thing | [3D audio](https://docs-parelvr.parelllc.com/creators/spatial-audio/) |
+| Bring content from another platform | [Auto Port](https://docs-parelvr.parelllc.com/creators/auto-port/) |
+| Reach Quest players | [Platforms](https://docs-parelvr.parelllc.com/creators/platforms/) |
+| See what changed | [CHANGELOG.md](CHANGELOG.md) |
 
 ## World scripts in one minute
 
@@ -44,4 +49,14 @@ Assets > Import Package > Custom Package.
 2. Put it on an object in your world scene and press Play: the script runs in the Volt simulator.
 3. **ParelVR SDK > Volt > Build & Upload** compiles the scripts, builds the world and uploads both.
 
-Start with `Documentation~/index.md`.
+## What is inside
+
+| Folder | Contents |
+|---|---|
+| `Runtime/` | Components you put on avatars and worlds |
+| `Editor/` | The ParelVR control panel (sign in, build, upload) and the editor tools |
+| `Rendering/` | ParelVR Rendering (PVRP): the ParelVR shader library (incl. Subsurface and Layered Lit), URP / HDRP conversion with volumetric fog, baked decals and post-processing, no-pink fallbacks, compatibility reports |
+| `Volt/` | VoltCS tooling and the in-editor simulator |
+| `Assemblies/` | The Volt runtime and the ParelVR scripting API |
+| `API/` | The API registry this SDK was built with |
+| `Compiler/` | The VoltCS compiler |

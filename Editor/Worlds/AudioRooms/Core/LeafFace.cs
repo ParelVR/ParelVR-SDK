@@ -13,6 +13,16 @@ namespace ParelVR.SDK.Worlds.AudioRooms
 
         internal Vector3 Normal => AxisVector(Axis) * Sign;
 
+        /// <summary>Half of each of the face's two sides, as vectors from its centre.</summary>
+        internal (Vector3 S, Vector3 T) Halves => (AxisVector((Axis + 1) % 3) * (Edge * 0.5f), AxisVector((Axis + 2) % 3) * (Edge * 0.5f));
+
+        /// <summary>How far the face reaches from its centre along an axis.</summary>
+        internal float HalfAlong(Vector3 axis)
+        {
+            var (s, t) = Halves;
+            return System.MathF.Abs(Vector3.Dot(s, axis)) + System.MathF.Abs(Vector3.Dot(t, axis));
+        }
+
         internal static Vector3 AxisVector(int axis) => axis == 0 ? Vector3.UnitX : axis == 1 ? Vector3.UnitY : Vector3.UnitZ;
 
         internal static LeafFace Between(RoomTree tree, int from, int to)

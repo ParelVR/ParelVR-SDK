@@ -34,6 +34,9 @@ namespace ParelVR.WorldSDK
             public float volume, surface;
             public ParelBands absorptionArea, decaySeconds;
             public bool outdoors;
+
+            /// <summary>The share of sound lost in the zone that its own surfaces and air take, the rest going to open air: 1 shut, 0 outdoors.</summary>
+            public float enclosure;
         }
 
         /// <summary>A gap between two zones: a rectangle (centre, axes, half sizes) and how much sound it passes per band, in m2.</summary>
@@ -63,6 +66,11 @@ namespace ParelVR.WorldSDK
             public Vector3 position;
             public int zone;
         }
+
+        /// <summary>The data format; bakes before <see cref="CurrentFormat"/> have no zone enclosure.</summary>
+        public int format;
+
+        public const int CurrentFormat = 2;
 
         /// <summary>Where the rooms were looked for; the zone tree is a cube around it.</summary>
         public Bounds area;

@@ -12,17 +12,16 @@ namespace ParelVR.SDK.Worlds.AudioRooms
     /// </summary>
     internal static class AudioRoomsWaveRefine
     {
-        private const float MaxRun = 1.5f, RunPerDecay = 1.2f;
-        private const float MinFactor = 0.25f, MaxFactor = 4f;
         private const float MinDecay = 0.05f, MaxDecay = 12f;
 
         /// <summary>Runs the wave pass and corrects <paramref name="data"/>; returns a line for the bake report.</summary>
         internal static string Apply(AudioRoomsFind found, ParelAudioRoomsData data)
         {
+            ParelAudioRoomsSettings.Waves waves = found.Settings.waves;
             WaveZoneResult[] results;
             try
             {
-                results = WavePass.Run(found.Space, found.Zoning, new WaveSettings(), Skip(data), Beta(data), Duration(data),
+                results = WavePass.Run(found.Space, found.Zoning, waves, Skip(data), Beta(data), Duration(data, waves),
                     (done, total) => UnityEditor.EditorUtility.DisplayProgressBar("Finding 3D Audio Rooms", $"Bass with waves: room {done} of {total}", (float)done / Mathf.Max(1, total)));
             }
             finally
@@ -38,7 +37,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 if (results[z] == null) continue;
                 refined++;
                 Decay(data, z, results[z].Decay);
-                Factors(data, z, results[z].EnergyByZone, predicted[z], factors);
+                Factors(data, z, results[z].EnergyByZone, predicted[z], factors, waves);
             }
 
             for (int o = 0; o < factors.Length; o++)
@@ -51,8 +50,8 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         private static float[] Beta(ParelAudioRoomsData data) => System.Array.ConvertAll(data.zones, z =>
             WaveAbsorption.BetaFromAbsorption(Mathf.Clamp(z.absorptionArea.low / Mathf.Max(z.surface, 0.01f), 0.01f, 0.95f)));
 
-        private static float[] Duration(ParelAudioRoomsData data) =>
-            System.Array.ConvertAll(data.zones, z => Mathf.Min(MaxRun, RunPerDecay * z.decaySeconds.low));
+        private static float[] Duration(ParelAudioRoomsData data, ParelAudioRoomsSettings.Waves waves) =>
+            System.Array.ConvertAll(data.zones, z => Mathf.Min(waves.longestRun, waves.runPerEcho * z.decaySeconds.low));
 
         /// <summary>Per zone simulated: the low-band energy of every zone from a sound in it, by the ray-measured rooms.</summary>
         private static float[][] Predicted(ParelAudioRoomsData data, WaveZoneResult[] results)
@@ -77,7 +76,8 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         /// For each opening of zone z to another indoor zone: simulated over predicted share of bass reaching that zone.
         /// Outdoors is left as rays measured it: its level is an average over open air the wave grid only grazes.
         /// </summary>
-        private static void Factors(ParelAudioRoomsData data, int z, float[] simulated, float[] predicted, List<float>[] factors)
+        private static void Factors(ParelAudioRoomsData data, int z, float[] simulated, float[] predicted, List<float>[] factors,
+            ParelAudioRoomsSettings.Waves waves)
         {
             float simulatedHere = simulated[z], predictedHere = predicted[z];
             if (!(simulatedHere > 0f) || !(predictedHere > 0f)) return;
@@ -86,7 +86,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 int other = data.openings[o].a == z ? data.openings[o].b : data.openings[o].b == z ? data.openings[o].a : -1;
                 if (other < 0 || data.zones[other].outdoors || !(simulated[other] > 0f) || !(predicted[other] > 0f)) continue;
                 float factor = simulated[other] / simulatedHere / (predicted[other] / predictedHere);
-                (factors[o] ??= new List<float>()).Add(Mathf.Clamp(factor, MinFactor, MaxFactor));
+                (factors[o] ??= new List<float>()).Add(Mathf.Clamp(factor, waves.leastFactor, waves.mostFactor));
             }
         }
 

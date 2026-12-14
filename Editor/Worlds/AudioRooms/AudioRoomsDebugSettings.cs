@@ -18,9 +18,9 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         internal static bool ShowSounds { get => Get("Sounds", true); set => Set("Sounds", value); }
         internal static bool HearFromSceneView { get => Get("HearFromSceneView", false); set => Set("HearFromSceneView", value); }
 
-        internal static AudioRoomsColourBy ColourBy
+        internal static ParelAudioRoomsColourBy ColourBy
         {
-            get => (AudioRoomsColourBy)EditorPrefs.GetInt(Prefix + "ColourBy", 0);
+            get => (ParelAudioRoomsColourBy)EditorPrefs.GetInt(Prefix + "ColourBy", 0);
             set => EditorPrefs.SetInt(Prefix + "ColourBy", (int)value);
         }
 

@@ -73,7 +73,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 AudioRoomsDebugSettings.ShowProbes = EditorGUILayout.ToggleLeft("Listening points", AudioRoomsDebugSettings.ShowProbes);
                 AudioRoomsDebugSettings.ShowSounds = EditorGUILayout.ToggleLeft("Sounds while playing", AudioRoomsDebugSettings.ShowSounds);
                 EditorGUI.indentLevel--;
-                var by = (AudioRoomsColourBy)EditorGUILayout.EnumPopup("Colour by", AudioRoomsDebugSettings.ColourBy);
+                var by = (ParelAudioRoomsColourBy)EditorGUILayout.EnumPopup("Colour by", AudioRoomsDebugSettings.ColourBy);
                 if (by != AudioRoomsDebugSettings.ColourBy)
                 {
                     AudioRoomsDebugSettings.ColourBy = by;
@@ -89,21 +89,21 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         private static void Legend()
         {
             EditorGUILayout.LabelField("Legend", EditorStyles.boldLabel);
-            AudioRoomsColourBy by = AudioRoomsDebugSettings.ColourBy;
-            string[] ends = AudioRoomsDebugColours.RampEnds(by);
+            ParelAudioRoomsColourBy by = AudioRoomsDebugSettings.ColourBy;
+            string[] ends = ParelAudioRoomsColours.RampEnds(by);
             if (ends == null)
             {
-                Swatch(AudioRoomsDebugColours.Room, "Room");
-                Swatch(AudioRoomsDebugColours.Outdoors, "Outdoors");
-                Swatch(AudioRoomsDebugColours.Opening, "Opening");
-                Swatch(AudioRoomsDebugColours.Door, "Door or window");
-                Swatch(AudioRoomsDebugColours.Wall, "Shared wall");
+                Swatch(ParelAudioRoomsColours.Room, "Room");
+                Swatch(ParelAudioRoomsColours.Outdoors, "Outdoors");
+                Swatch(ParelAudioRoomsColours.Opening, "Opening");
+                Swatch(ParelAudioRoomsColours.Door, "Door or window");
+                Swatch(ParelAudioRoomsColours.Wall, "Shared wall");
                 return;
             }
 
             Rect bar = GUILayoutUtility.GetRect(10f, 14f, GUILayout.ExpandWidth(true));
             for (int i = 0; i < 32; i++)
-                EditorGUI.DrawRect(new Rect(bar.x + bar.width * i / 32f, bar.y, bar.width / 32f + 1f, bar.height), AudioRoomsDebugColours.Ramp(i / 31f));
+                EditorGUI.DrawRect(new Rect(bar.x + bar.width * i / 32f, bar.y, bar.width / 32f + 1f, bar.height), ParelAudioRoomsColours.Ramp(i / 31f));
             using (new EditorGUILayout.HorizontalScope())
             {
                 GUILayout.Label(ends[0], EditorStyles.miniLabel);
@@ -111,7 +111,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 GUILayout.Label(ends[1], EditorStyles.miniLabel);
             }
 
-            Swatch(AudioRoomsDebugColours.Outdoors, "Outdoors (no echo)");
+            Swatch(ParelAudioRoomsColours.Outdoors, "Outdoors (no echo)");
         }
 
         private static void Swatch(Color colour, string label)
@@ -133,7 +133,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             for (int i = 0; i < data.zones.Length; i++)
             {
                 bool picked = AudioRoomsDebugSettings.Selected == i;
-                string text = (picked ? "> " : "") + AudioRoomsDebugView.ZoneLabel(i, data.zones[i]);
+                string text = (picked ? "> " : "") + ParelAudioDebug.RoomLabel(i, data.zones[i]);
                 if (GUILayout.Button(text, EditorStyles.label)) Pick(data, picked ? -1 : i);
             }
 

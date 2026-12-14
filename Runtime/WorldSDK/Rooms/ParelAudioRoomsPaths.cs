@@ -5,15 +5,28 @@ namespace ParelVR.WorldSDK
 {
     /// <summary>
     /// The shortest ways from the listener through the open openings (Dijkstra over the openings, once for every
-    /// sound), and the path a sound takes: through each opening where the line between its neighbours crosses it.
+    /// sound), and the ways a sound takes: one through each opening of its room that the listener reaches, the shortest
+    /// first, each passing every opening on it where the line between its neighbours crosses it.
     /// </summary>
     internal sealed class ParelAudioRoomsPaths
     {
-        private const float ShutBelow = 0.02f;
+        /// <summary>
+        /// One way from a sound to the listener: its length, total bend in degrees, how open it is (the product of its
+        /// doors), its narrowest opening's area, the first point it passes on the listener's side and that opening.
+        /// </summary>
+        internal struct Way
+        {
+            public float length, bend, open, area;
+            public Vector3 first;
+            public int near;
+        }
+
+        private const int MostPicked = 64;
 
         private readonly ParelAudioRoomsData _data;
         private readonly List<int>[] _byZone;
         private readonly float[] _dist, _open;
+        private float _shutBelow;
         private readonly int[] _prev;
         private readonly bool[] _done;
         private int[] _heap;
@@ -21,6 +34,8 @@ namespace ParelVR.WorldSDK
         private readonly Vector3[] _points;
         private int _heapCount;
         private Vector3 _ear;
+        private readonly float[] _pickedCost = new float[MostPicked];
+        private readonly int[] _picked = new int[MostPicked];
 
         internal ParelAudioRoomsPaths(ParelAudioRoomsData data)
         {
@@ -52,6 +67,7 @@ namespace ParelVR.WorldSDK
         internal void Run(ParelAudioRoomsBake bake, int listenerZone, Vector3 ear)
         {
             _ear = ear;
+            _shutBelow = ParelAudioRoomsSettings.PlayingOf(bake.settings).shutBelow;
             _heapCount = 0;
             for (int o = 0; o < _dist.Length; o++)
             {
@@ -88,41 +104,65 @@ namespace ParelVR.WorldSDK
 
         private void Relax(int o, int from, float cost)
         {
-            if (_done[o] || _open[o] < ShutBelow || cost >= _dist[o]) return;
+            if (_done[o] || _open[o] < _shutBelow || cost >= _dist[o]) return;
             _dist[o] = cost;
             _prev[o] = from;
             Push(o);
         }
 
         /// <summary>
-        /// The best way to a sound at <paramref name="at"/> in <paramref name="zone"/>: its length, total bend in
-        /// degrees, how open it is (the product of its doors), and the first point it passes on the listener's side.
+        /// The ways to a sound at <paramref name="at"/> in <paramref name="zone"/>, the shortest <paramref name="most"/>:
+        /// one through each of the zone's openings the listener reaches, entering the zone there. Returns how many.
         /// </summary>
-        internal bool Best(int zone, Vector3 at, out float length, out float bend, out float open, out Vector3 first)
+        internal int Ways(int zone, Vector3 at, Way[] into, int most)
         {
-            length = bend = open = 0f;
-            first = at;
-            int last = -1;
-            float best = float.MaxValue;
+            int n = Pick(zone, at, Mathf.Min(most, Mathf.Min(into.Length, MostPicked)));
+            for (int i = 0; i < n; i++)
+            {
+                int o = _picked[i];
+                int count = Chain(o);
+                Thread(count, at);
+                Measure(count, out float length, out float bend);
+                var way = new Way { length = length, bend = bend, open = 1f, area = float.MaxValue, first = _points[1], near = _chain[0] };
+                for (int c = 0; c < count; c++)
+                {
+                    way.open *= _open[_chain[c]];
+                    way.area = Mathf.Min(way.area, _data.openings[_chain[c]].area);
+                }
+
+                into[i] = way;
+            }
+
+            return n;
+        }
+
+        /// <summary>The zone's openings with a way in, by the way's length to the sound, the shortest <paramref name="most"/> kept in order.</summary>
+        private int Pick(int zone, Vector3 at, int most)
+        {
+            int n = 0;
             List<int> ends = _byZone[zone];
             for (int i = 0; i < ends.Count; i++)
             {
                 int o = ends[i];
-                if (_dist[o] == float.MaxValue) continue;
+                if (_dist[o] == float.MaxValue || !Enters(o, zone)) continue;
                 float cost = _dist[o] + Vector3.Distance(_data.openings[o].center, at);
-                if (cost >= best) continue;
-                best = cost;
-                last = o;
+                if (n == most && cost >= _pickedCost[n - 1]) continue;
+                int k = n < most ? n++ : n - 1;
+                for (; k > 0 && _pickedCost[k - 1] > cost; k--) (_pickedCost[k], _picked[k]) = (_pickedCost[k - 1], _picked[k - 1]);
+                (_pickedCost[k], _picked[k]) = (cost, o);
             }
 
-            if (last < 0) return false;
-            int count = Chain(last);
-            Thread(count, at);
-            Measure(count, out length, out bend);
-            open = 1f;
-            for (int i = 0; i < count; i++) open *= _open[_chain[i]];
-            first = _points[1];
-            return true;
+            return n;
+        }
+
+        /// <summary>Whether the way to an opening of the zone arrives from its other side: not from inside the zone, which would only be a detour.</summary>
+        private bool Enters(int o, int zone)
+        {
+            int prev = _prev[o];
+            if (prev < 0) return true;
+            ParelAudioRoomsData.Opening at = _data.openings[o], before = _data.openings[prev];
+            int other = at.a == zone ? at.b : at.a;
+            return before.a == other || before.b == other;
         }
 
         private int Chain(int last)

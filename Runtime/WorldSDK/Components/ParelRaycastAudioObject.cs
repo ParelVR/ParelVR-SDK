@@ -8,7 +8,8 @@ namespace ParelVR.WorldSDK
     /// they are made of, it finds its way round corners and through doorways and is heard from there, it reflects off
     /// the walls, floor and ceiling round you, it fills the room with that room's echo, and it loses its highs far
     /// away. The object's own colliders never block it. A Single Object inside a 3D Audio Raycast Zone uses its own
-    /// settings instead of the zone's.
+    /// settings instead of the zone's, unless it hears like the world: then it takes the zone's while it is in it and
+    /// goes back to its own, hearing by Rooms, when it leaves.
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
     [AddComponentMenu("ParelVR/World SDK/3D Audio Raycast Single Object")]
@@ -20,6 +21,16 @@ namespace ParelVR.WorldSDK
                  "past a wall is only partly muffled, and up close it sounds as big as this.")]
         [Min(0f)] public float soundSize = 0.25f;
 
+        [Tooltip("Hear it as the world hears its own sounds: with the settings of the 3D Audio Raycast Zone round it, " +
+                 "looked up every second, and outside any zone through the 3D Audio Rooms bake round it, or with rays " +
+                 "where there is none. For sounds a game adds to worlds, such as portals.")]
+        public bool likeTheWorld;
+
+        private ParelRaycastAudioZone _following;
+        private object[] _ownHearing;
+        private bool _looked;
+        private float _nextLook;
+
         private AudioSource _own;
         private ParelRaycastAudioVoice _voice;
 
@@ -30,13 +41,42 @@ namespace ParelVR.WorldSDK
 
         internal override void Begin()
         {
+            if (likeTheWorld) Follow();
             _voice = ParelRaycastAudioEngine.Attach(this, Sound, soundSize, false);
         }
 
         internal override void Prepare(Vector3 ear, float dt)
         {
+            if (likeTheWorld && Time.unscaledTime >= _nextLook) Follow();
             if (_voice == null) Begin();
-            else _voice.Radius = soundSize;
+            else if (_voice.Radius != soundSize)
+            {
+                _voice.Radius = soundSize;
+                _voice.ApplySourceSettings();
+            }
+        }
+
+        /// <summary>
+        /// Takes the hearing of the zone round it, or its own with Rooms (rays outside any bake) when no zone takes
+        /// sounds here; the zone is compared by reference, so a destroyed one is let go.
+        /// </summary>
+        private void Follow()
+        {
+            _nextLook = Time.unscaledTime + 1f;
+            ParelRaycastAudioZone zone = ParelRaycastAudioEngine.ZoneHolding(_following, transform.position);
+            if (_looked && ReferenceEquals(zone, _following)) return;
+            _looked = true;
+            _ownHearing ??= SaveHearing();
+            _following = zone;
+            if (zone != null) CopyHearing(zone);
+            else
+            {
+                RestoreHearing(_ownHearing);
+                hearing = Hearing.Rooms;
+            }
+
+            ParelRaycastAudioEngine.MaskChanged();
+            if (_voice != null) _voice.ApplySourceSettings();
         }
 
 #if UNITY_EDITOR

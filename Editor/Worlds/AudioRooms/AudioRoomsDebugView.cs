@@ -12,7 +12,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         private static Material _material;
         private static ParelAudioRoomsData _shapeOf;
         private static int _shapeZone = -2, _shapeStamp = -1;
-        private static AudioRoomsColourBy _shapeColours;
+        private static ParelAudioRoomsColourBy _shapeColours;
 
         static AudioRoomsDebugView()
         {
@@ -34,7 +34,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             ParelAudioRoomsData data = AudioRoomsDebugSettings.Current();
             if (data == null) return;
             ParelAudioRoomsBake bake = AudioRoomsDebugSettings.CurrentBake;
-            AudioRoomsColourBy by = AudioRoomsDebugSettings.ColourBy;
+            ParelAudioRoomsColourBy by = AudioRoomsDebugSettings.ColourBy;
             int pick = AudioRoomsDebugSettings.Selected;
             if (AudioRoomsDebugSettings.ShowShapes) DrawShape(data, by, pick);
             for (int i = 0; i < data.zones.Length; i++)
@@ -47,19 +47,15 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             if (AudioRoomsDebugSettings.ShowSounds && EditorApplication.isPlaying) AudioRoomsDebugSounds.Draw(data);
         }
 
-        private static int ListenerZone(ParelAudioRoomsData data)
-        {
-            ParelAudioRoomsHearing rooms = ParelRaycastAudioEngine.Rooms;
-            return EditorApplication.isPlaying && rooms != null && rooms.Data == data ? rooms.ListenerZone : -1;
-        }
+        private static int ListenerZone(ParelAudioRoomsData data) => EditorApplication.isPlaying ? ParelAudioDebug.ListenerRoom(data) : -1;
 
-        private static void DrawShape(ParelAudioRoomsData data, AudioRoomsColourBy by, int pick)
+        private static void DrawShape(ParelAudioRoomsData data, ParelAudioRoomsColourBy by, int pick)
         {
             int stamp = data.Version;
             if (_shape == null || _shapeOf != data || _shapeZone != pick || _shapeColours != by || _shapeStamp != stamp)
             {
                 if (_shape != null) Object.DestroyImmediate(_shape);
-                _shape = AudioRoomsShape.Build(data, pick, z => Faded(AudioRoomsDebugColours.ZoneColour(by, data.zones[z]), 0.22f));
+                _shape = AudioRoomsShape.Build(data, pick, z => Faded(ParelAudioRoomsColours.ZoneColour(by, data.zones[z]), 0.22f));
                 _shapeOf = data;
                 _shapeZone = pick;
                 _shapeColours = by;
@@ -83,29 +79,24 @@ namespace ParelVR.SDK.Worlds.AudioRooms
 
         private static Color Faded(Color c, float alpha) => new Color(c.r, c.g, c.b, alpha);
 
-        private static void DrawZone(int i, ParelAudioRoomsData.Zone z, AudioRoomsColourBy by, bool listener)
+        private static void DrawZone(int i, ParelAudioRoomsData.Zone z, ParelAudioRoomsColourBy by, bool listener)
         {
-            Color c = AudioRoomsDebugColours.ZoneColour(by, z);
+            Color c = ParelAudioRoomsColours.ZoneColour(by, z);
             float pulse = listener ? 0.6f + 0.4f * Mathf.Sin((float)EditorApplication.timeSinceStartup * 4f) : 0.8f;
             Handles.color = Faded(c, pulse);
             Handles.DrawWireCube(z.bounds.center, z.bounds.size);
-            Handles.Label(z.center, ZoneLabel(i, z), EditorStyles.whiteMiniLabel);
+            Handles.Label(z.center, ParelAudioDebug.RoomLabel(i, z), EditorStyles.whiteMiniLabel);
             if (listener) SceneView.RepaintAll();
         }
 
-        internal static string ZoneLabel(int i, ParelAudioRoomsData.Zone z) => z.outdoors
-            ? $"Room {i}  outdoors"
-            : $"Room {i}  {z.volume:0} m3  echo {z.decaySeconds.mid:0.0} s  soaks {z.absorptionArea.mid / Mathf.Max(z.surface, 0.01f):0.00}";
-
-        private static void DrawOpening(ParelAudioRoomsData.Opening o, ParelAudioRoomsBake bake, AudioRoomsColourBy by)
+        private static void DrawOpening(ParelAudioRoomsData.Opening o, ParelAudioRoomsBake bake, ParelAudioRoomsColourBy by)
         {
-            float open = ParelAudioRoomsEnergy.Open(bake, o);
-            Handles.color = AudioRoomsDebugColours.OpeningColour(by, o, open);
+            float open = ParelAudioDebug.DoorOpen(bake, o);
+            Handles.color = ParelAudioRoomsColours.OpeningColour(by, o, open);
             DrawRect(o, 1f);
             DrawRect(o, Mathf.Max(0.05f, open));
             Handles.DrawLine(o.center - o.normal * 0.3f, o.center + o.normal * 0.3f);
-            string what = o.door >= 0 ? $"door {open * 100f:0}% open" : "opening";
-            Handles.Label(o.center + o.up * (o.halfHeight + 0.1f), $"{what}  {o.area:0.0} m2  passes {ParelAudioRoomsEnergy.Passing(bake, o, 1):0.00} m2", EditorStyles.whiteMiniLabel);
+            Handles.Label(o.center + o.up * (o.halfHeight + 0.1f), ParelAudioDebug.OpeningLabel(bake, o), EditorStyles.whiteMiniLabel);
         }
 
         private static void DrawRect(ParelAudioRoomsData.Opening o, float scale)
@@ -114,22 +105,22 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             Handles.DrawAAPolyLine(2f, o.center - x - y, o.center + x - y, o.center + x + y, o.center - x + y, o.center - x - y);
         }
 
-        private static void DrawProbes(ParelAudioRoomsData data, AudioRoomsColourBy by, int pick)
+        private static void DrawProbes(ParelAudioRoomsData data, ParelAudioRoomsColourBy by, int pick)
         {
             foreach (ParelAudioRoomsData.Probe p in data.probes)
             {
                 if (p.zone < 0 || p.zone >= data.zones.Length || (pick >= 0 && p.zone != pick)) continue;
-                Handles.color = AudioRoomsDebugColours.ZoneColour(by, data.zones[p.zone]);
+                Handles.color = ParelAudioRoomsColours.ZoneColour(by, data.zones[p.zone]);
                 Handles.DotHandleCap(0, p.position, Quaternion.identity, HandleUtility.GetHandleSize(p.position) * 0.02f, EventType.Repaint);
             }
         }
 
-        private static void DrawWall(ParelAudioRoomsData data, ParelAudioRoomsData.Wall w, AudioRoomsColourBy by)
+        private static void DrawWall(ParelAudioRoomsData data, ParelAudioRoomsData.Wall w, ParelAudioRoomsColourBy by)
         {
-            Handles.color = AudioRoomsDebugColours.WallColour(by, w);
+            Handles.color = ParelAudioRoomsColours.WallColour(by, w);
             Handles.DrawDottedLine(data.zones[w.a].center, w.center, 4f);
             Handles.DrawDottedLine(w.center, data.zones[w.b].center, 4f);
-            Handles.Label(w.center, $"wall {w.area:0} m2  {AudioRoomsDebugColours.LossDb(w.transmission.mid):0} dB", EditorStyles.whiteMiniLabel);
+            Handles.Label(w.center, ParelAudioDebug.WallLabel(w), EditorStyles.whiteMiniLabel);
         }
     }
 }

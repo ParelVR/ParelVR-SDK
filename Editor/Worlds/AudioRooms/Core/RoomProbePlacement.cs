@@ -4,30 +4,51 @@ using System.Numerics;
 
 namespace ParelVR.SDK.Worlds.AudioRooms
 {
-    /// <summary>Places probes on the lattice in kept space: at most one per leaf, and at least one per kept region.</summary>
+    /// <summary>
+    /// Places probes on the lattice in kept space where a listener can be (and anywhere in Room boxes): at most one per
+    /// leaf, and at least one in every Room box that keeps air.
+    /// </summary>
     internal static class RoomProbePlacement
     {
-        internal static void Place(RoomTree tree, bool[] kept, RoomRegions regions, float spacing, out Vector3[] probes, out int[] probeLeaf)
+        internal static void Place(RoomTree tree, bool[] kept, RoomSpaceInput input, out Vector3[] probes, out int[] probeLeaf)
         {
             var points = new List<Vector3>();
             var leaves = new List<int>();
-            var covered = new bool[regions.Count];
-            double units = spacing / tree.MinLeaf;
+            double units = input.ProbeSpacing / tree.MinLeaf;
             for (int i = 0; i < tree.LeafCount; i++)
             {
                 if (!kept[i] || tree.Size[i] < 2 || !LatticePoint(tree, i, units, out var point)) continue;
                 points.Add(point);
                 leaves.Add(i);
-                covered[regions.OfLeaf[i]] = true;
             }
-            for (int r = 0; r < regions.Count; r++)
+
+            bool[] heard = BatchQuery.Run(input.Listener, points.Count, k => points[k]);
+            var chosen = new List<Vector3>();
+            var chosenLeaf = new List<int>();
+            for (int k = 0; k < points.Count; k++)
             {
-                if (!regions.Keep[r] || covered[r]) continue;
-                points.Add(tree.Centre(regions.Biggest[r]));
-                leaves.Add(regions.Biggest[r]);
+                if (!heard[k] && !RoomKeptAir.InRooms(points[k], input.Rooms)) continue;
+                chosen.Add(points[k]);
+                chosenLeaf.Add(leaves[k]);
             }
-            probes = points.ToArray();
-            probeLeaf = leaves.ToArray();
+
+            foreach (RoomBox room in input.Rooms ?? new List<RoomBox>()) EnsureOne(tree, kept, room, chosen, chosenLeaf);
+            probes = chosen.ToArray();
+            probeLeaf = chosenLeaf.ToArray();
+        }
+
+        /// <summary>A Room box with kept air but no probe gets one at the middle of its largest kept leaf.</summary>
+        static void EnsureOne(RoomTree tree, bool[] kept, RoomBox room, List<Vector3> probes, List<int> leaves)
+        {
+            foreach (Vector3 p in probes)
+                if (room.Contains(p)) return;
+            for (int i = 0; i < tree.LeafCount; i++)
+            {
+                if (!kept[i] || !room.Contains(tree.Centre(i))) continue;
+                probes.Add(tree.Centre(i));
+                leaves.Add(i);
+                return;
+            }
         }
 
         /// <summary>The lattice point inside the leaf nearest its centre. Lattice points sit at MinLeaf-cell centres, never on leaf borders.</summary>

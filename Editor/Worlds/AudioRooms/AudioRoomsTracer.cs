@@ -21,20 +21,19 @@ namespace ParelVR.SDK.Worlds.AudioRooms
 
     /// <summary>
     /// Bounces sound rays through the bake's physics world in parallel batches: air and surface absorption per band,
-    /// mostly mirror-like reflections with some scattering, until the ray fades, runs out of length or a pass stops it.
+    /// mostly mirror-like reflections with some scattering, until the ray fades, runs out of length, passes the open edge
+    /// (<see cref="AudioRoomsGeometry.Open"/>) or a pass stops it.
     /// Rays must be sorted by owner.
     /// </summary>
     internal sealed class AudioRoomsTracer
     {
-        internal const float MaxPath = 700f;
-        private const int MaxBounces = 200;
         private const float Faded = 1e-4f;
-        private const float Scattering = 0.2f;
         private const float Lift = 0.001f;
 
         private readonly AudioRoomsGeometry _g;
+        internal readonly ParelAudioRoomsSettings.Rays Rays;
 
-        internal AudioRoomsTracer(AudioRoomsGeometry g) => _g = g;
+        internal AudioRoomsTracer(AudioRoomsGeometry g, ParelAudioRoomsSettings.Rays rays) => (_g, Rays) = (g, rays);
 
         /// <summary>How much of a band's energy is left after <paramref name="metres"/> of air.</summary>
         internal static float AirLeft(int band, float metres) => Mathf.Exp(-ParelRaycastAudioEngine.AirSabine[band] * metres);
@@ -75,7 +74,8 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             {
                 if (!rays[r].alive) continue;
                 alive[n] = r;
-                commands[n++] = new RaycastCommand(_g.Physics, rays[r].from, rays[r].dir, AudioRoomsGeometry.Query, MaxPath - rays[r].travelled);
+                float reach = Mathf.Min(Rays.longestPath - rays[r].travelled, _g.ToOpenEdge(rays[r].from, rays[r].dir));
+                commands[n++] = new RaycastCommand(_g.Physics, rays[r].from, rays[r].dir, AudioRoomsGeometry.Query, reach);
             }
 
             return n;
@@ -84,7 +84,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         private void Step(ref BakeRay ray, RaycastHit hit, AudioRoomsTraceListener listener)
         {
             bool struck = !AudioRoomsColliderId.Of(hit).IsNone;
-            float length = struck ? hit.distance : MaxPath - ray.travelled;
+            float length = struck ? hit.distance : Rays.longestPath - ray.travelled;
             Vector3 to = ray.from + ray.dir * length;
             bool more = listener.Segment(ref ray, to, length, struck);
             ray.Scale(AirLeft(0, length), AirLeft(1, length), AirLeft(2, length));
@@ -101,13 +101,13 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             ray.Scale(1f - m.aL, 1f - m.aM, 1f - m.aH);
             ray.bounces++;
             ray.from = hit.point + normal * Lift;
-            ray.dir = Reflect(ref ray, normal);
-            ray.alive = more && ray.bounces < MaxBounces && ray.travelled < MaxPath && Mathf.Max(ray.e0, Mathf.Max(ray.e1, ray.e2)) > Faded;
+            ray.dir = Reflect(ref ray, normal, Rays.scattering);
+            ray.alive = more && ray.bounces < Rays.mostBounces && ray.travelled < Rays.longestPath && Mathf.Max(ray.e0, Mathf.Max(ray.e1, ray.e2)) > Faded;
         }
 
-        private static Vector3 Reflect(ref BakeRay ray, Vector3 normal)
+        private static Vector3 Reflect(ref BakeRay ray, Vector3 normal, float scattering)
         {
-            if (ray.NextRandom() >= Scattering) return Vector3.Reflect(ray.dir, normal);
+            if (ray.NextRandom() >= scattering) return Vector3.Reflect(ray.dir, normal);
             Vector3 diffuse = normal + ray.RandomDirection();
             return diffuse.sqrMagnitude > 1e-6f ? diffuse.normalized : normal;
         }

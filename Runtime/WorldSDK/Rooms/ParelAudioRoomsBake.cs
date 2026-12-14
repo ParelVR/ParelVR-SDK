@@ -13,6 +13,9 @@ namespace ParelVR.WorldSDK
         public ParelAudioRoomsData data;
         public ParelAudioOpening[] doors = new ParelAudioOpening[0];
 
+        /// <summary>The Rooms Settings of the bake: how sound is heard while playing comes from here. Null = the defaults.</summary>
+        public ParelAudioRoomsSettings settings;
+
         private static readonly List<ParelAudioRoomsBake> Loaded = new List<ParelAudioRoomsBake>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

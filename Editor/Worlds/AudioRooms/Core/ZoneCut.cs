@@ -1,42 +1,61 @@
 using System.Collections.Generic;
 using System.Linq;
+using ParelVR.WorldSDK;
 
 namespace ParelVR.SDK.Worlds.AudioRooms
 {
-    /// <summary>Moves each zone-to-zone interface to the narrowest cross-section near it with a min-cut over face areas.</summary>
+    /// <summary>
+    /// Moves each zone-to-zone interface to the narrowest cross-section near it with a min-cut over face areas. Between a
+    /// covered and an open zone the interface already sits near the roof's edge: it is flattened where it lies, then
+    /// each region a wider cut would move keeps its new side only where that narrows its border (a doorway, a louvred
+    /// wall), never past the pinned surroundings of probes deep under the roof, and never giving away more than the most shed
+    /// of the air the covered zone had before the pair was cut, over all its pieces: in open air any shrunken surface is
+    /// smaller. So a room's open front stays the room's, eaves
+    /// (opened before the cut) meet the room at its doorways, and a roof on pillars stays whole.
+    /// </summary>
     internal sealed partial class ZoneCut
     {
         readonly RoomTree tree;
         readonly bool[] kept;
         readonly int[] zone;
-        readonly float reach;
+        readonly bool[] open, pinned;
+        readonly ParelAudioRoomsSettings.Splitting rules;
         readonly List<int>[] leavesOfZone;
-        readonly LeafFlood flood;
+        readonly double[] volume;
+        readonly LeafFlood flood, nearInterface;
         readonly int[] local;
         readonly MaxFlow flow = new MaxFlow();
         int a, b;
+        double coveredBefore;
 
-        ZoneCut(RoomTree tree, bool[] kept, int[] zoneOfLeaf, int zoneCount, float reach)
+        ZoneCut(RoomTree tree, bool[] kept, int[] zoneOfLeaf, List<bool> openOfZone, bool[] pinned, ParelAudioRoomsSettings.Splitting rules)
         {
+            this.pinned = pinned;
+            int zoneCount = openOfZone.Count;
             this.tree = tree;
             this.kept = kept;
             zone = zoneOfLeaf;
-            this.reach = reach;
+            open = openOfZone.ToArray();
+            this.rules = rules;
             flood = new LeafFlood(tree);
+            nearInterface = new LeafFlood(tree);
             local = new int[tree.LeafCount];
             leavesOfZone = new List<int>[zoneCount];
+            volume = new double[zoneCount];
             for (int z = 0; z < zoneCount; z++) leavesOfZone[z] = new List<int>();
             for (int i = 0; i < local.Length; i++)
             {
                 local[i] = -1;
-                if (kept[i]) leavesOfZone[zone[i]].Add(i);
+                if (!kept[i]) continue;
+                leavesOfZone[zone[i]].Add(i);
+                volume[zone[i]] += tree.Volume(i);
             }
         }
 
         /// <summary>Relabels kept leaves of zoneOfLeaf in place, pair by pair, until no adjacent pair is left uncut.</summary>
-        internal static void Apply(RoomTree tree, bool[] kept, int[] zoneOfLeaf, int zoneCount, float reach)
+        internal static void Apply(RoomTree tree, bool[] kept, int[] zoneOfLeaf, List<bool> openOfZone, bool[] pinned, ParelAudioRoomsSettings.Splitting rules)
         {
-            var cut = new ZoneCut(tree, kept, zoneOfLeaf, zoneCount, reach);
+            var cut = new ZoneCut(tree, kept, zoneOfLeaf, openOfZone, pinned, rules);
             var done = new HashSet<(int, int)>();
             while (true)
             {
@@ -54,11 +73,11 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         {
             a = za;
             b = zb;
+            coveredBefore = volume[open[a] ? b : a];
             SeedInterface(a, b);
             SeedInterface(b, a);
-            flood.Spread(null, InPair, reach);
-            var reached = flood.Reached.ToArray();
-            flood.Reset();
+            nearInterface.Spread(null, InPair, rules.cutReach);
+            var reached = nearInterface.Reached.ToArray();
             foreach (int i in reached) local[i] = -2;
             var piece = new List<int>();
             foreach (int i in reached)
@@ -68,6 +87,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 CutPiece(piece);
             }
             foreach (int i in reached) local[i] = -1;
+            nearInterface.Reset();
         }
 
         bool InPair(int j) => kept[j] && (zone[j] == a || zone[j] == b);
@@ -81,7 +101,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 {
                     int j = tree.Adj[k];
                     if (!kept[j] || zone[j] != other) continue;
-                    flood.Seed(i, 0);
+                    nearInterface.Seed(i, 0);
                     break;
                 }
             }

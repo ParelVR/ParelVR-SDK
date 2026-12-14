@@ -1,19 +1,25 @@
 using System.Collections.Generic;
 using System.Linq;
+using ParelVR.WorldSDK;
 
 namespace ParelVR.SDK.Worlds.AudioRooms
 {
-    /// <summary>Openings: connected pieces of the free-free faces between two zones.</summary>
+    /// <summary>
+    /// Openings: connected pieces of the free-free faces between two zones, split into nearly flat parts, and those into
+    /// rectangles that fit them.
+    /// </summary>
     internal static class ZoneOpenings
     {
-        internal static RoomOpening[] Find(RoomTree tree, bool[] kept, int[] zone)
+        internal static RoomOpening[] Find(RoomTree tree, bool[] kept, int[] zone, ParelAudioRoomsSettings.Openings rules)
         {
             var openings = new List<RoomOpening>();
             var faces = ZoneFaces.Collect(tree, zone, i => kept[i]);
             foreach (var pair in faces.OrderBy(p => p.Key))
             {
                 foreach (var piece in Pieces(tree, zone, pair.Value))
-                    openings.Add(OpeningShape.Measure(tree, kept, zone, piece, pair.Key.Low, pair.Key.High));
+                    foreach (var part in OpeningParts.Split(tree, zone, piece, rules))
+                        foreach (var rect in OpeningRects.Split(tree, part, rules))
+                            openings.Add(OpeningShape.Measure(tree, kept, zone, rect, pair.Key.Low, pair.Key.High, rules));
             }
             return openings.ToArray();
         }

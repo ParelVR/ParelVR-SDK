@@ -10,38 +10,33 @@ namespace ParelVR.SDK.Worlds.AudioRooms
     /// </summary>
     internal sealed class AudioRoomsCouplingPass : AudioRoomsTraceListener
     {
-        internal const int RaysPerZone = 4096;
-        private const float Off = 0.02f;
 
         private readonly RoomZoning _zoning;
+        private readonly AudioRoomsZoneWalk _walk;
         private readonly AudioRoomsWallWalk _walls;
         private readonly AudioRoomsOpeningRects _rects;
-        private readonly Bounds[] _bounds;
         internal readonly AudioRoomsZoneTally[] Tallies;
 
-        private AudioRoomsCouplingPass(RoomSpace space, RoomZoning zoning)
+        private AudioRoomsCouplingPass(RoomSpace space, RoomZoning zoning, ParelAudioRoomsSettings.Walls walls)
         {
             _zoning = zoning;
-            _walls = new AudioRoomsWallWalk(space, zoning.ZoneOfLeaf);
+            _walk = new AudioRoomsZoneWalk(space, zoning.ZoneOfLeaf);
+            _walls = new AudioRoomsWallWalk(space, zoning.ZoneOfLeaf, walls);
             _rects = new AudioRoomsOpeningRects(zoning);
-            _bounds = new Bounds[zoning.ZoneCount];
             Tallies = new AudioRoomsZoneTally[zoning.ZoneCount];
-            for (int z = 0; z < Tallies.Length; z++)
-            {
-                Tallies[z] = new AudioRoomsZoneTally();
-                _bounds[z].SetMinMax(zoning.Zones[z].Min.ToUnity(), zoning.Zones[z].Max.ToUnity());
-            }
+            for (int z = 0; z < Tallies.Length; z++) Tallies[z] = new AudioRoomsZoneTally();
         }
 
-        internal static AudioRoomsZoneTally[] Run(AudioRoomsTracer tracer, RoomSpace space, RoomZoning zoning)
+        internal static AudioRoomsZoneTally[] Run(AudioRoomsTracer tracer, RoomSpace space, RoomZoning zoning, ParelAudioRoomsSettings.Walls walls)
         {
-            var pass = new AudioRoomsCouplingPass(space, zoning);
+            var pass = new AudioRoomsCouplingPass(space, zoning, walls);
+            int per = tracer.Rays.raysPerRoom;
             List<Vector3>[] starts = pass.Starts(space);
             var rays = new List<BakeRay>();
             for (int z = 0; z < zoning.ZoneCount; z++)
             {
-                for (int i = 0; i < RaysPerZone && starts[z].Count > 0; i++) rays.Add(BakeRay.Start(starts[z][i % starts[z].Count], z, rays.Count));
-                pass.Tallies[z].Rays = starts[z].Count > 0 ? RaysPerZone : 0;
+                for (int i = 0; i < per && starts[z].Count > 0; i++) rays.Add(BakeRay.Start(starts[z][i % starts[z].Count], z, rays.Count));
+                pass.Tallies[z].Rays = starts[z].Count > 0 ? per : 0;
             }
 
             tracer.Run(rays.ToArray(), pass);
@@ -67,29 +62,36 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         internal override bool Segment(ref BakeRay ray, Vector3 to, float length, bool hit)
         {
             AudioRoomsZoneTally t = Tallies[ray.owner];
-            int opening = _rects.FirstCrossed(ray.owner, ray.from, ray.dir, length, out float at);
-            if (opening >= 0)
+            float flight = length;
+            bool hidden = false;
+            int into = hit && _walk.EndsIn(ray.owner, to, ray.dir, length) == ray.owner ? ray.owner : _walk.Leaves(ray.owner, ray.from, ray.dir, length, out length, out hidden);
+            Fly(t, ray, length, out float l0, out float l1, out float l2);
+            if (into == ray.owner && hit)
             {
-                Fly(t, ray, at, out float l0, out float l1, out float l2);
-                AudioRoomsZoneTally.Add(t.Crossed, opening, ray.e0 * l0, ray.e1 * l1, ray.e2 * l2);
+                t.Hits += 1.0;
+                t.HitLength += length;
+                return true;
+            }
+
+            if (into == ray.owner || into == AudioRoomsZoneWalk.Away)
+            {
+                t.Sky[0] += ray.e0 * l0;
+                t.Sky[1] += ray.e1 * l1;
+                t.Sky[2] += ray.e2 * l2;
                 return false;
             }
 
-            if (!hit)
+            int opening = _rects.Nearest(ray.owner, into, ray.from + ray.dir * length);
+            if (opening < 0)
             {
-                Bounds b = _bounds[ray.owner];
-                float inside = AudioRoomsVectors.BoxExit(b.min, b.max, ray.from, ray.dir);
-                Fly(t, ray, Mathf.Min(inside, length), out float s0, out float s1, out float s2);
-                t.Sky[0] += ray.e0 * s0;
-                t.Sky[1] += ray.e1 * s1;
-                t.Sky[2] += ray.e2 * s2;
+                t.Strays++;
+                AudioRoomsZoneTally.Add(t.Through, into, ray.e0 * l0, ray.e1 * l1, ray.e2 * l2);
                 return false;
             }
 
-            Fly(t, ray, length, out float k0, out float k1, out float k2);
-            t.Hits += 1.0;
-            t.HitLength += length;
-            return Stays(t, ray, to, k0, k1, k2);
+            AudioRoomsZoneTally.Add(t.Crossed, opening, ray.e0 * l0, ray.e1 * l1, ray.e2 * l2);
+            if (hidden && !_rects.Passes(opening, ray.from, ray.dir, flight)) AudioRoomsZoneTally.Add(t.Leaked, opening, ray.e0 * l0, ray.e1 * l1, ray.e2 * l2);
+            return false;
         }
 
         internal override bool Hit(ref BakeRay ray, RaycastHit hit, Vector3 normal, ParelAcoustic m)
@@ -101,17 +103,6 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             int behind = _walls.Through(hit.point, normal, m, out float k0, out float k1, out float k2);
             if (behind >= 0 && behind != ray.owner) AudioRoomsZoneTally.Add(t.Through, behind, ray.e0 * k0, ray.e1 * k1, ray.e2 * k2);
             return true;
-        }
-
-        /// <summary>False if the ray has strayed into another zone without passing a known opening: it counts as gone through the likeliest gap.</summary>
-        private bool Stays(AudioRoomsZoneTally t, BakeRay ray, Vector3 to, float k0, float k1, float k2)
-        {
-            int now = _zoning.ZoneAt((to - ray.dir * Off).ToNumerics());
-            if (now < 0 || now == ray.owner) return true;
-            t.Strays++;
-            int opening = _rects.Largest(ray.owner, now);
-            AudioRoomsZoneTally.Add(opening >= 0 ? t.Crossed : t.Through, opening >= 0 ? opening : now, ray.e0 * k0, ray.e1 * k1, ray.e2 * k2);
-            return false;
         }
 
         /// <summary>Tallies a flight of <paramref name="length"/> m: energy times distance, and what the air took; outputs what is left of each band.</summary>

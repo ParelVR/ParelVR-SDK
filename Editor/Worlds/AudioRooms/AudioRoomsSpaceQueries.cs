@@ -1,5 +1,6 @@
 using System;
 using Unity.Collections;
+using ParelVR.WorldSDK;
 using UnityEngine;
 using N = System.Numerics;
 
@@ -10,14 +11,11 @@ namespace ParelVR.SDK.Worlds.AudioRooms
     {
         private const int Chunk = 65536;
         private const float Near = 0.0005f;
-        private const float FloorReach = 3f;
-        private static readonly Vector3[] Axes = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
-        private const int Down = 3;
-        private const int SkyRays = 96;
 
         private readonly AudioRoomsGeometry _g;
+        private readonly ParelAudioRoomsSettings _s;
 
-        internal AudioRoomsSpaceQueries(AudioRoomsGeometry g) => _g = g;
+        internal AudioRoomsSpaceQueries(AudioRoomsGeometry g, ParelAudioRoomsSettings settings) => (_g, _s) = (g, settings);
 
         /// <summary>Does any wall or ground touch each box?</summary>
         internal bool[] Overlaps(RoomBox[] boxes) => Touch(boxes, AudioRoomsGeometry.Query);
@@ -87,39 +85,79 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         }
 
         /// <summary>
-        /// Is each point shut inside a closed mesh: five of six rays, the one going down among them, meet the inside of
-        /// its faces? A floor seen from above means a place to stand, so a shell with a floor inside still counts as air.
+        /// Per point: does a ray straight down meet any surface within reach? Under ground there is none: a terrain has no
+        /// underside.
         /// </summary>
-        internal bool[] Inside(N.Vector3[] points)
-        {
-            bool[] backs = Cast(points, Axes, 1000f, (hit, dir) => !AudioRoomsColliderId.Of(hit).IsNone && Vector3.Dot(hit.normal, dir) > 0f);
-            var result = new bool[points.Length];
-            for (int p = 0; p < points.Length; p++)
-            {
-                int count = 0;
-                for (int a = 0; a < Axes.Length; a++)
-                    if (backs[p * Axes.Length + a]) count++;
-                result[p] = count >= 5 && backs[p * Axes.Length + Down];
-            }
+        internal bool[] Grounded(N.Vector3[] points, float reach) =>
+            Cast(points, new[] { Vector3.down }, reach, (hit, dir) => !AudioRoomsColliderId.Of(hit).IsNone);
 
-            return result;
+        /// <summary>Per point: the share of rays in all directions whose first hit is the back of a face, as inside a closed mesh.</summary>
+        internal float[] BackShare(N.Vector3[] points)
+        {
+            Vector3[] dirs = SpreadDirections(_s.players.shutRays);
+            bool[] back = Cast(points, dirs, _s.rays.longestPath, (hit, dir) => !AudioRoomsColliderId.Of(hit).IsNone && Vector3.Dot(hit.normal, dir) > 0f);
+            return Shares(back, points.Length, dirs.Length);
         }
 
-        /// <summary>Does each point see open sky in at least <paramref name="share"/> of all directions?</summary>
-        internal bool[] OpenSky(N.Vector3[] points, float share)
+        /// <summary>
+        /// Per point: its sky view, the share of the sky it sees weighted by how high each part stands (cosine-weighted
+        /// over the upper half); a ray sees sky when nothing stops it before the open edge.
+        /// </summary>
+        internal float[] SkyView(N.Vector3[] points)
         {
-            Vector3[] dirs = SpreadDirections(SkyRays);
-            bool[] escaped = Cast(points, dirs, AudioRoomsTracer.MaxPath, (hit, dir) => AudioRoomsColliderId.Of(hit).IsNone);
-            var open = new bool[points.Length];
+            Vector3[] dirs = UpperDirections(_s.covered.skyRays, 1f);
+            bool[] escaped = Cast(points, dirs, _s.rays.longestPath, (hit, dir) => AudioRoomsColliderId.Of(hit).IsNone || !_g.Open.Contains(hit.point));
+            return Shares(escaped, points.Length, dirs.Length);
+        }
+
+        /// <summary>
+        /// Per point: of the rays within the roof cone round straight up that no wall stops, the share a roof stops (anything
+        /// inside the open edge lying flatter than the roof slope); none when walls stop them all. A wall says nothing
+        /// either way: air beside the wall of a hut is under its roof, and the tall walls of a street or a yard do not
+        /// make it a room.
+        /// </summary>
+        internal float[] Overhead(N.Vector3[] points)
+        {
+            ParelAudioRoomsSettings.Covered c = _s.covered;
+            Vector3[] dirs = UpperDirections(c.roofRays, Mathf.Sin(c.roofCone * Mathf.Deg2Rad));
+            float flat = Mathf.Cos(c.roofSlope * Mathf.Deg2Rad);
+            sbyte[] stop = Cast(points, dirs, _s.rays.longestPath, (hit, dir) => RoofOrWall(hit, flat));
+            var share = new float[points.Length];
             for (int p = 0; p < points.Length; p++)
             {
-                int count = 0;
-                for (int d = 0; d < dirs.Length; d++)
-                    if (escaped[p * dirs.Length + d]) count++;
-                open[p] = count >= share * dirs.Length;
+                int roofs = 0, seen = 0;
+                for (int d = p * dirs.Length; d < (p + 1) * dirs.Length; d++)
+                {
+                    if (stop[d] < 0) continue;
+                    seen++;
+                    roofs += stop[d];
+                }
+
+                share[p] = seen == 0 ? 0f : (float)roofs / seen;
             }
 
-            return open;
+            return share;
+        }
+
+        /// <summary>1 for a roof, -1 for a wall, 0 for neither: no hit, or one outside the open edge.</summary>
+        private sbyte RoofOrWall(RaycastHit hit, float flat)
+        {
+            if (AudioRoomsColliderId.Of(hit).IsNone || !_g.Open.Contains(hit.point)) return 0;
+            return Mathf.Abs(hit.normal.y) >= flat ? (sbyte)1 : (sbyte)-1;
+        }
+
+        private static float[] Shares(bool[] flags, int points, int per)
+        {
+            var share = new float[points];
+            for (int p = 0; p < points; p++)
+            {
+                int count = 0;
+                for (int d = 0; d < per; d++)
+                    if (flags[p * per + d]) count++;
+                share[p] = (float)count / per;
+            }
+
+            return share;
         }
 
         private static Vector3[] SpreadDirections(int count)
@@ -135,14 +173,27 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             return dirs;
         }
 
-        /// <summary>Is there a floor (an upward face) within reach below each point?</summary>
-        internal bool[] Walkable(N.Vector3[] points) =>
-            Cast(points, new[] { Vector3.down }, FloorReach, (hit, dir) => !AudioRoomsColliderId.Of(hit).IsNone && hit.normal.y > 0.5f);
+        /// <summary>
+        /// Directions round straight up, out to the given sine of their angle from it (1: the whole upper half), spread so
+        /// each stands for an equal cosine-weighted share: a sunflower on the disc, lifted.
+        /// </summary>
+        private static Vector3[] UpperDirections(int count, float reach)
+        {
+            var dirs = new Vector3[count];
+            float golden = Mathf.PI * (3f - Mathf.Sqrt(5f));
+            for (int i = 0; i < count; i++)
+            {
+                float r = reach * Mathf.Sqrt((i + 0.5f) / count);
+                dirs[i] = new Vector3(Mathf.Cos(golden * i) * r, Mathf.Sqrt(1f - r * r), Mathf.Sin(golden * i) * r);
+            }
 
-        private bool[] Cast(N.Vector3[] points, Vector3[] dirs, float reach, Func<RaycastHit, Vector3, bool> test)
+            return dirs;
+        }
+
+        private T[] Cast<T>(N.Vector3[] points, Vector3[] dirs, float reach, Func<RaycastHit, Vector3, T> test)
         {
             int total = points.Length * dirs.Length;
-            var result = new bool[total];
+            var result = new T[total];
             for (int start = 0; start < total; start += Chunk)
             {
                 int n = Math.Min(Chunk, total - start);

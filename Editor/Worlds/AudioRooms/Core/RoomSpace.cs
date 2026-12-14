@@ -8,7 +8,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
     {
         public readonly RoomTree Tree;
 
-        /// <summary>Per leaf: a free leaf in a kept region.</summary>
+        /// <summary>Per leaf: a free leaf that is kept and has a path to a probe.</summary>
         public readonly bool[] Kept;
 
         public readonly Vector3[] Probes;
@@ -29,6 +29,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             Probes = probes;
             ProbeLeaf = probeLeaf;
             ProbeOfLeaf = RoomProbeCells.Assign(tree, kept, probeLeaf);
+            for (int i = 0; i < kept.Length; i++) kept[i] &= ProbeOfLeaf[i] >= 0;
             ProbeNeighbours = RoomProbeCells.Neighbours(tree, ProbeOfLeaf, probes.Length);
         }
 
@@ -37,20 +38,21 @@ namespace ParelVR.SDK.Worlds.AudioRooms
         {
             Validate(input);
             var tree = RoomTreeBuilder.Build(input);
-            var regions = new RoomRegions(tree, input);
-            var kept = new bool[tree.LeafCount];
-            for (int i = 0; i < kept.Length; i++) kept[i] = regions.OfLeaf[i] >= 0 && regions.Keep[regions.OfLeaf[i]];
-            RoomProbePlacement.Place(tree, kept, regions, input.ProbeSpacing, out var probes, out var probeLeaf);
+            bool[] kept = RoomKeptAir.Find(tree, input);
+            RoomProbePlacement.Place(tree, kept, input, out var probes, out var probeLeaf);
             return new RoomSpace(tree, kept, probes, probeLeaf);
         }
 
-        /// <summary>Up to count probe indices spread by farthest-point sampling; the same space always gives the same anchors.</summary>
-        public int[] ChooseAnchors(int count) => RoomAnchors.Choose(Probes, count);
+        /// <summary>Up to count of the given probes spread by farthest-point sampling, as probe indices; the same space always gives the same anchors.</summary>
+        public int[] ChooseAnchors(int[] among, int count)
+        {
+            var points = Array.ConvertAll(among, p => Probes[p]);
+            return Array.ConvertAll(RoomAnchors.Choose(points, Math.Min(count, points.Length)), k => among[k]);
+        }
 
         static void Validate(RoomSpaceInput input)
         {
-            if (input.Overlaps == null || input.Inside == null || input.Walkable == null)
-                throw new ArgumentException("Overlaps, Inside and Walkable are required.");
+            if (input.Overlaps == null || input.Listener == null) throw new ArgumentException("Overlaps and Listener are required.");
             if (input.Depth < 1 || input.Depth > 20) throw new ArgumentException("Depth must be 1..20.");
             if (!(input.MinLeaf > 0) || !(input.ProbeSpacing > 0)) throw new ArgumentException("MinLeaf and ProbeSpacing must be positive.");
         }

@@ -9,18 +9,16 @@ namespace ParelVR.SDK.Worlds.AudioRooms
     /// </summary>
     internal sealed class AudioRoomsWallWalk
     {
-        private const float MaxWalk = 2f;
-        private const int MaxLayers = 3;
-        private const float ThinWall = 0.15f;
-
         private readonly RoomSpace _space;
         private readonly int[] _zoneOfLeaf;
         private readonly float _nudge;
+        private readonly ParelAudioRoomsSettings.Walls _walls;
 
-        internal AudioRoomsWallWalk(RoomSpace space, int[] zoneOfLeaf)
+        internal AudioRoomsWallWalk(RoomSpace space, int[] zoneOfLeaf, ParelAudioRoomsSettings.Walls walls)
         {
             _space = space;
             _zoneOfLeaf = zoneOfLeaf;
+            _walls = walls;
             _nudge = space.Tree.MinLeaf * 0.01f;
         }
 
@@ -33,7 +31,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             int layers = 0;
             bool inSolid = false;
             float k0 = 1f, k1 = 1f, k2 = 1f;
-            while (walked < MaxWalk)
+            while (walked < _walls.wallReach)
             {
                 int leaf = _space.Tree.LeafAt(p.ToNumerics());
                 if (leaf < 0) return -1;
@@ -50,7 +48,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 if (solid != inSolid)
                 {
                     if (inSolid) Layer(material, layer, ref k0, ref k1, ref k2);
-                    else if (++layers > MaxLayers) return -1;
+                    else if (++layers > _walls.mostLayers) return -1;
                     layer = 0f;
                 }
 
@@ -64,9 +62,9 @@ namespace ParelVR.SDK.Worlds.AudioRooms
             return -1;
         }
 
-        private static void Layer(ParelAcoustic m, float thickness, ref float k0, ref float k1, ref float k2)
+        private void Layer(ParelAcoustic m, float thickness, ref float k0, ref float k1, ref float k2)
         {
-            float ratio = ThinWall / Mathf.Max(thickness, 1e-3f);
+            float ratio = _walls.thinWall / Mathf.Max(thickness, 1e-3f);
             float thick = Mathf.Min(1f, ratio * ratio);
             k0 *= m.RoomTau(0) * thick;
             k1 *= m.RoomTau(1) * thick;
