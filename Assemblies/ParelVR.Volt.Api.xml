@@ -982,6 +982,13 @@
         <member name="M:ParelVR.Volt.Networking.VoltObjectSync.SetKinematic(System.Boolean)">
             <summary>Makes the body kinematic or dynamic for everyone. Owner only.</summary>
         </member>
+        <member name="T:ParelVR.Volt.Networking.VoltPropertySync">
+            <summary>
+            Keeps any property of any component the same for every player, with no script: a light's intensity, an
+            animator's speed, a renderer's colour, whether an object is on. The owner's copy decides; the others follow.
+            Late joiners get the current values.
+            </summary>
+        </member>
         <member name="T:ParelVR.Volt.Objects.VoltObject">
             <summary>
             Base of the references a script can hold to things in the world scene. A reference only ever points at

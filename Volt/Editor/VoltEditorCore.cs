@@ -365,6 +365,7 @@ namespace ParelVR.Volt.EditorTools
                 foreach (Component c in root.GetComponentsInChildren<VoltObjectSync>(true)) Group(c.gameObject);
                 foreach (Component c in root.GetComponentsInChildren<VoltPickup>(true)) Group(c.gameObject);
                 foreach (Component c in root.GetComponentsInChildren<VoltStation>(true)) Group(c.gameObject);
+                foreach (Component c in root.GetComponentsInChildren<VoltPropertySync>(true)) Group(c.gameObject);
             }
 
             // Values second: a field may refer to a behaviour that comes later in the scene.

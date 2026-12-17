@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.33.0 (2026-12-17)
+
+### Volt Property Sync (new)
+
+- **Keep any setting the same for everyone, with no script.** Add **Volt Property Sync** (**Add Component > ParelVR >
+  Volt > Volt Property Sync**) and list the properties to share. For each one, pick the component and type the
+  property or field name: `intensity` or `color` on a Light, `speed` on an Animator, `enabled` on any component, or
+  `active` on a Transform for whether its object is on. Numbers, on/off values, vectors, rotations, colours and text
+  all work.
+- The object's owner (the instance master unless a script takes ownership) decides the values and everyone else
+  follows. People who join later get the current values.
+- **Smooth** eases numbers, vectors and colours to a new value instead of jumping. **Send Rate** sets how many times
+  a second the owner sends changes (1 to 30, 10 by default).
+
 ## 1.32.0 (2026-12-13)
 
 ### 3D audio
