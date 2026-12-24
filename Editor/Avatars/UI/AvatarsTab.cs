@@ -27,13 +27,13 @@ namespace ParelVR.SDK.Avatars.UI
 {
     /// <summary>
     /// The avatar Builder and Content Manager tabs of the ParelVR SDK Control Panel, laid out like
-    /// the VRChat SDK's.
+    /// other SDKs' panels.
     /// Builder: pick an avatar in the open scenes, fill in its details and thumbnail, work through
     /// the Validations list, then Build &amp; Test (local only) or Build &amp; Publish.
     /// Content Manager: every avatar you've uploaded with its visibility, platforms and performance,
     /// plus Copy ID / Attach / Delete.
     /// </summary>
-    public abstract class AvatarsTab : IParelTab
+    public abstract partial class AvatarsTab : IParelTab
     {
         private readonly bool _contentMode;
 
@@ -75,7 +75,7 @@ namespace ParelVR.SDK.Avatars.UI
 
         private static readonly Color FrameColor = new Color(0.08f, 0.08f, 0.11f, 1f);
 
-        // Ticked once per editor session, like the VRChat SDK's upload agreement.
+        // Ticked once per editor session.
         private static bool _rightsAccepted;
 
         // ---- UI ------------------------------------------------------------------------------
@@ -397,7 +397,7 @@ namespace ParelVR.SDK.Avatars.UI
             // ---- Avatar Tools -----------------------------------------------------------------------
             VisualElement tools = Section(_builderBody, "Avatar Tools");
             tools.Add(Hint("Coming from another platform? Convert its bone physics and colliders to Motion Bones. That platform's SDK must be in the project while you convert."));
-            tools.Add(SmallButton("Convert to Motion Bones", ConvertPhysBones));
+            tools.Add(SmallButton("Convert to Motion Bones", ConvertBonePhysics));
 
             // ---- Validations ------------------------------------------------------------------------
             VisualElement validation = Section(_builderBody, "Validations");
@@ -780,7 +780,7 @@ namespace ParelVR.SDK.Avatars.UI
         // Builder -- avatar tools
         // =========================================================================================
 
-        private void ConvertPhysBones()
+        private void ConvertBonePhysics()
         {
             if (_current == null) return;
 
@@ -789,7 +789,7 @@ namespace ParelVR.SDK.Avatars.UI
                 $"Replace the other platform's bone physics and colliders under '{root.name}' with Motion Bones (same settings) and remove the originals?",
                 "Convert", "Cancel")) return;
 
-            ParelPhysBoneConverter.Convert(root, true,
+            ParelBonePhysicsConverter.Convert(root, true,
                 out int bones, out int colliders, out int found);
             if (found == 0)
             {
@@ -1446,6 +1446,8 @@ namespace ParelVR.SDK.Avatars.UI
                     }
                 }
 
+                if (!serverBuild) await SaveProjectAsync(record, descriptor, notes, ct);
+
                 SetProgress(100, "Published");
                 _existingRecord = record;
                 _currentBlueprint = descriptor.BlueprintId;
@@ -1862,6 +1864,7 @@ namespace ParelVR.SDK.Avatars.UI
             visibilityField.RegisterValueChangedCallback(evt => _ = ChangeVisibilityAsync(record, visibilityField, evt.previousValue));
             actions.Add(visibilityField);
             actions.Add(StackButton("Copy ID", () => EditorGUIUtility.systemCopyBuffer = record.id));
+            actions.Add(StackButton("Import Project", () => _ = ImportProjectAsync(record)));
             if (inScene != null)
             {
                 actions.Add(StackButton("Open in Builder", () => SelectAvatar(inScene)));
@@ -1876,6 +1879,7 @@ namespace ParelVR.SDK.Avatars.UI
             row.Add(actions);
 
             card.Add(row);
+            card.Add(MarketRow(record));
             return card;
         }
 

@@ -2,11 +2,11 @@
   "schema": 1,
   "apiVersion": {
     "major": 1,
-    "minor": 7
+    "minor": 8
   },
   "bytecodeVersion": "1.0",
   "sdkVersion": "1.11.0",
-  "hash": "25043d0e77e5b9543084725eadef8852d450ec6eb2cedccf1454cabfa8a7732a",
+  "hash": "4f6b03890f7f3e72eeebf61560543eae65bb0719faa7ac2927b6f2826065235a",
   "types": [
     {
       "id": "0xCD3E4C3C",
@@ -974,7 +974,7 @@
       "namespace": "ParelVR.Volt.Storage",
       "kind": "static",
       "host": "Platform",
-      "doc": "Achievements of this world for the local player, kept in their storage for the world."
+      "doc": "The local player\u0027s achievements in this world, as listed by the world\u0027s ParelVR World Achievements component (named by their ids). Unlocking one shows the player a notification with its name and picture, raises OnAchievementUnlocked on every script and saves it on the player\u0027s device and account; it stays unlocked for good. Counted achievements (a goal above 1) unlock when their progress reaches the goal. Each player earns their own: a script that wants everyone to earn one unlocks it on every client (a network event to all). Players see the list, with what they have earned, in the world\u0027s page of ParelVR\u0027s main menu. Unlock(id, title) and Check(id) are the older storage-request form; they need the Storage capability."
     },
     {
       "id": "0xF7F1488B",
@@ -11503,6 +11503,31 @@
       "doc": "The objects at the top of the world\u0027s hierarchy."
     },
     {
+      "id": "0x27AA483F",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.AddProgress(System.String,System.Int32)",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "AddProgress",
+      "kind": "Method",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 2,
+      "retCount": 0,
+      "since": 8,
+      "returns": "System.Void",
+      "params": [
+        {
+          "name": "id",
+          "type": "System.String"
+        },
+        {
+          "name": "amount",
+          "type": "System.Int32"
+        }
+      ],
+      "doc": "Adds to a counted achievement\u0027s progress; reaching the goal unlocks it."
+    },
+    {
       "id": "0x863EF10C",
       "sig": "M:ParelVR.Volt.Storage.VoltAchievements.Check(System.String)",
       "type": "ParelVR.Volt.Storage.VoltAchievements",
@@ -11521,7 +11546,116 @@
           "type": "System.String"
         }
       ],
-      "doc": "Checks an achievement; the request\u0027s Exists is true when it is unlocked."
+      "doc": "Checks an achievement through storage; the request\u0027s Exists is true when it is unlocked."
+    },
+    {
+      "id": "0xBC3F4635",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.GetGoal(System.String)",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "GetGoal",
+      "kind": "Method",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 1,
+      "retCount": 1,
+      "since": 8,
+      "returns": "System.Int32",
+      "params": [
+        {
+          "name": "id",
+          "type": "System.String"
+        }
+      ],
+      "doc": "The count an achievement unlocks at (1 for one that is not counted)."
+    },
+    {
+      "id": "0xD8C66545",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.GetProgress(System.String)",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "GetProgress",
+      "kind": "Method",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 1,
+      "retCount": 1,
+      "since": 8,
+      "returns": "System.Int32",
+      "params": [
+        {
+          "name": "id",
+          "type": "System.String"
+        }
+      ],
+      "doc": "A counted achievement\u0027s progress, from 0 to its goal (the goal once unlocked)."
+    },
+    {
+      "id": "0x72354DAD",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.IsUnlocked(System.String)",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "IsUnlocked",
+      "kind": "Method",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 1,
+      "retCount": 1,
+      "since": 8,
+      "returns": "System.Boolean",
+      "params": [
+        {
+          "name": "id",
+          "type": "System.String"
+        }
+      ],
+      "doc": "Whether the player has earned an achievement."
+    },
+    {
+      "id": "0x56CD25F8",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.SetProgress(System.String,System.Int32)",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "SetProgress",
+      "kind": "Method",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 2,
+      "retCount": 0,
+      "since": 8,
+      "returns": "System.Void",
+      "params": [
+        {
+          "name": "id",
+          "type": "System.String"
+        },
+        {
+          "name": "progress",
+          "type": "System.Int32"
+        }
+      ],
+      "doc": "Sets a counted achievement\u0027s progress (kept between 0 and the goal); reaching the goal unlocks it."
+    },
+    {
+      "id": "0xB2CC1A8A",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.Unlock(System.String)",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "Unlock",
+      "kind": "Method",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 1,
+      "retCount": 0,
+      "since": 8,
+      "returns": "System.Void",
+      "params": [
+        {
+          "name": "id",
+          "type": "System.String"
+        }
+      ],
+      "doc": "Unlocks an achievement for the player. Nothing happens when it is unlocked already."
     },
     {
       "id": "0xEB0DB66E",
@@ -11546,7 +11680,75 @@
           "type": "System.String"
         }
       ],
-      "doc": "Unlocks an achievement; the first time, the player sees a notification with the title."
+      "doc": "Unlocks an achievement through storage; the first time, the player sees a notification with the title. An id the World Achievements lists is unlocked there too, with its own name and picture."
+    },
+    {
+      "id": "0xAB90E631",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.get_Count",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "Count",
+      "kind": "PropertyGet",
+      "property": "P:ParelVR.Volt.Storage.VoltAchievements.Count",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 0,
+      "retCount": 1,
+      "since": 8,
+      "returns": "System.Int32",
+      "params": [],
+      "doc": "How many achievements the world has."
+    },
+    {
+      "id": "0x55D83065",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.get_IsAvailable",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "IsAvailable",
+      "kind": "PropertyGet",
+      "property": "P:ParelVR.Volt.Storage.VoltAchievements.IsAvailable",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 0,
+      "retCount": 1,
+      "since": 8,
+      "returns": "System.Boolean",
+      "params": [],
+      "doc": "True when the world has a World Achievements list."
+    },
+    {
+      "id": "0x762E24AF",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.get_IsLoaded",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "IsLoaded",
+      "kind": "PropertyGet",
+      "property": "P:ParelVR.Volt.Storage.VoltAchievements.IsLoaded",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 0,
+      "retCount": 1,
+      "since": 8,
+      "returns": "System.Boolean",
+      "params": [],
+      "doc": "True once the player\u0027s saved progress is in, including what they earned on their other devices. Before that, only this device\u0027s is known; OnAchievementsLoaded follows when it turns true."
+    },
+    {
+      "id": "0x35A64E1E",
+      "sig": "M:ParelVR.Volt.Storage.VoltAchievements.get_UnlockedCount",
+      "type": "ParelVR.Volt.Storage.VoltAchievements",
+      "name": "UnlockedCount",
+      "kind": "PropertyGet",
+      "property": "P:ParelVR.Volt.Storage.VoltAchievements.UnlockedCount",
+      "static": true,
+      "host": "Platform",
+      "capability": 0,
+      "argCount": 0,
+      "retCount": 1,
+      "since": 8,
+      "returns": "System.Int32",
+      "params": [],
+      "doc": "How many of them the player has earned."
     },
     {
       "id": "0x6658DB7B",
@@ -29920,6 +30122,7 @@
       "id": 15,
       "name": "OnHoverEnter",
       "returns": false,
+      "since": 2,
       "params": [],
       "doc": "The local player started pointing at this object, or looking at it within reach on desktop."
     },
@@ -29927,6 +30130,7 @@
       "id": 16,
       "name": "OnHoverExit",
       "returns": false,
+      "since": 2,
       "params": [],
       "doc": "The local player stopped pointing at this object."
     },
@@ -29994,6 +30198,7 @@
       "id": 25,
       "name": "OnPlayerReady",
       "returns": false,
+      "since": 6,
       "params": [
         {
           "name": "player",
@@ -30300,6 +30505,7 @@
       "id": 81,
       "name": "OnDialogResult",
       "returns": false,
+      "since": 2,
       "params": [
         {
           "name": "dialogId",
@@ -30332,6 +30538,7 @@
       "id": 100,
       "name": "OnWorldMenuButton",
       "returns": false,
+      "since": 6,
       "params": [
         {
           "name": "id",
@@ -30344,6 +30551,7 @@
       "id": 101,
       "name": "OnWorldMenuToggle",
       "returns": false,
+      "since": 6,
       "params": [
         {
           "name": "id",
@@ -30360,6 +30568,7 @@
       "id": 102,
       "name": "OnWorldMenuSlider",
       "returns": false,
+      "since": 6,
       "params": [
         {
           "name": "id",
@@ -30376,6 +30585,7 @@
       "id": 103,
       "name": "OnWorldMenuOption",
       "returns": false,
+      "since": 6,
       "params": [
         {
           "name": "id",
@@ -30392,6 +30602,7 @@
       "id": 110,
       "name": "OnPortalPassed",
       "returns": false,
+      "since": 7,
       "params": [
         {
           "name": "pass",
@@ -30404,6 +30615,7 @@
       "id": 111,
       "name": "OnPassedThroughPortal",
       "returns": false,
+      "since": 7,
       "params": [
         {
           "name": "pass",
@@ -30416,6 +30628,7 @@
       "id": 112,
       "name": "OnPortalEntering",
       "returns": false,
+      "since": 7,
       "params": [
         {
           "name": "pass",
@@ -30428,6 +30641,7 @@
       "id": 113,
       "name": "OnPortalPulledBack",
       "returns": false,
+      "since": 7,
       "params": [
         {
           "name": "pass",
@@ -30435,6 +30649,27 @@
         }
       ],
       "doc": "What had started going into a portal came back out the way it went in."
+    },
+    {
+      "id": 120,
+      "name": "OnAchievementUnlocked",
+      "returns": false,
+      "since": 8,
+      "params": [
+        {
+          "name": "id",
+          "type": "System.String"
+        }
+      ],
+      "doc": "The local player earned one of the world\u0027s achievements (every script hears it)."
+    },
+    {
+      "id": 121,
+      "name": "OnAchievementsLoaded",
+      "returns": false,
+      "since": 8,
+      "params": [],
+      "doc": "The local player\u0027s saved achievements are in, including ones from their other devices (VoltAchievements.IsLoaded)."
     }
   ],
   "aliases": {

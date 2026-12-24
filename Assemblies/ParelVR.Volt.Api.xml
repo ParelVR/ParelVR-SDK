@@ -663,6 +663,12 @@
         <member name="M:ParelVR.Volt.VoltBehaviour.OnPortalPulledBack(ParelVR.Volt.Portals.VoltPortalPass)">
             <summary>What had started going into a portal came back out the way it went in.</summary>
         </member>
+        <member name="M:ParelVR.Volt.VoltBehaviour.OnAchievementUnlocked(System.String)">
+            <summary>The local player earned one of the world's achievements (every script hears it).</summary>
+        </member>
+        <member name="M:ParelVR.Volt.VoltBehaviour.OnAchievementsLoaded">
+            <summary>The local player's saved achievements are in, including ones from their other devices (VoltAchievements.IsLoaded).</summary>
+        </member>
         <member name="M:ParelVR.Volt.VoltBehaviour.OnPurchaseCompleted(System.String,System.Boolean)">
             <summary>A purchase the local player started in this world went through or failed.</summary>
         </member>
@@ -2607,13 +2613,57 @@
             <summary>Reads a board.</summary>
         </member>
         <member name="T:ParelVR.Volt.Storage.VoltAchievements">
-            <summary>Achievements of this world for the local player, kept in their storage for the world.</summary>
+            <summary>
+            The local player's achievements in this world, as listed by the world's ParelVR World Achievements component
+            (named by their ids). Unlocking one shows the player a notification with its name and picture, raises
+            OnAchievementUnlocked on every script and saves it on the player's device and account; it stays unlocked for
+            good. Counted achievements (a goal above 1) unlock when their progress reaches the goal. Each player earns their
+            own: a script that wants everyone to earn one unlocks it on every client (a network event to all). Players see
+            the list, with what they have earned, in the world's page of ParelVR's main menu.
+            Unlock(id, title) and Check(id) are the older storage-request form; they need the Storage capability.
+            </summary>
+        </member>
+        <member name="P:ParelVR.Volt.Storage.VoltAchievements.IsAvailable">
+            <summary>True when the world has a World Achievements list.</summary>
+        </member>
+        <member name="P:ParelVR.Volt.Storage.VoltAchievements.IsLoaded">
+            <summary>
+            True once the player's saved progress is in, including what they earned on their other devices. Before that,
+            only this device's is known; OnAchievementsLoaded follows when it turns true.
+            </summary>
+        </member>
+        <member name="P:ParelVR.Volt.Storage.VoltAchievements.Count">
+            <summary>How many achievements the world has.</summary>
+        </member>
+        <member name="P:ParelVR.Volt.Storage.VoltAchievements.UnlockedCount">
+            <summary>How many of them the player has earned.</summary>
+        </member>
+        <member name="M:ParelVR.Volt.Storage.VoltAchievements.IsUnlocked(System.String)">
+            <summary>Whether the player has earned an achievement.</summary>
+        </member>
+        <member name="M:ParelVR.Volt.Storage.VoltAchievements.Unlock(System.String)">
+            <summary>Unlocks an achievement for the player. Nothing happens when it is unlocked already.</summary>
+        </member>
+        <member name="M:ParelVR.Volt.Storage.VoltAchievements.GetProgress(System.String)">
+            <summary>A counted achievement's progress, from 0 to its goal (the goal once unlocked).</summary>
+        </member>
+        <member name="M:ParelVR.Volt.Storage.VoltAchievements.GetGoal(System.String)">
+            <summary>The count an achievement unlocks at (1 for one that is not counted).</summary>
+        </member>
+        <member name="M:ParelVR.Volt.Storage.VoltAchievements.SetProgress(System.String,System.Int32)">
+            <summary>Sets a counted achievement's progress (kept between 0 and the goal); reaching the goal unlocks it.</summary>
+        </member>
+        <member name="M:ParelVR.Volt.Storage.VoltAchievements.AddProgress(System.String,System.Int32)">
+            <summary>Adds to a counted achievement's progress; reaching the goal unlocks it.</summary>
         </member>
         <member name="M:ParelVR.Volt.Storage.VoltAchievements.Unlock(System.String,System.String)">
-            <summary>Unlocks an achievement; the first time, the player sees a notification with the title.</summary>
+            <summary>
+            Unlocks an achievement through storage; the first time, the player sees a notification with the title. An id
+            the World Achievements lists is unlocked there too, with its own name and picture.
+            </summary>
         </member>
         <member name="M:ParelVR.Volt.Storage.VoltAchievements.Check(System.String)">
-            <summary>Checks an achievement; the request's Exists is true when it is unlocked.</summary>
+            <summary>Checks an achievement through storage; the request's Exists is true when it is unlocked.</summary>
         </member>
         <member name="T:ParelVR.Volt.Economy.VoltProduct">
             <summary>Something this world sells. A script sees what the player sees in the shop, never payment details.</summary>

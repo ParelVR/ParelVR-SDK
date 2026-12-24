@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ParelVR.SDK.Avatars.UI
 {
     /// <summary>
-    /// Thumbnail pictures for avatar uploads: an automatic head-and-shoulders portrait (like VRChat's
+    /// Thumbnail pictures for avatar uploads: an automatic head-and-shoulders portrait (like an
     /// upload camera), or whatever the Scene View is looking at.
     /// </summary>
     public static class ParelAvatarThumbnail

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// VRChat's Animator Temporary Pose Space: moves the wearer's view to where the animated head is
+    /// Animator Temporary Pose Space: moves the wearer's view to where the animated head is
     /// (for lying-down / sitting emotes), or back to normal.
     /// </summary>
     public sealed class ParelAnimatorTemporaryPoseSpace : StateMachineBehaviour

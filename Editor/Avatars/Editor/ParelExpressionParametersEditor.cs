@@ -7,7 +7,7 @@ using UnityEngine;
 namespace ParelVR.SDK.Avatars.Inspectors
 {
     /// <summary>
-    /// VRChat-style Expression Parameters inspector: one row per parameter (Name, Type, Default,
+    /// Expression Parameters inspector: one row per parameter (Name, Type, Default,
     /// Saved, Synced) and the synced-memory meter out of 256 bits.
     /// </summary>
     [CustomEditor(typeof(ParelExpressionParameters))]

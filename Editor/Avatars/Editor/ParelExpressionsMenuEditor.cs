@@ -6,7 +6,7 @@ using UnityEngine;
 namespace ParelVR.SDK.Avatars.Inspectors
 {
     /// <summary>
-    /// VRChat-style Expressions Menu inspector: up to 8 controls per page, each with its type-specific
+    /// Expressions Menu inspector: up to 8 controls per page, each with its type-specific
     /// fields (parameter + value, sub menu, puppet axes and direction labels). Parameters are picked
     /// from the Expression Parameters of the avatar in the scene that uses this menu.
     /// </summary>

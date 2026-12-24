@@ -36,7 +36,7 @@ namespace ParelVR.SDK.Core.ControlPanel
         private const string RecentKey = Prefix + "Recent";
         private const string PictureFolderKey = Prefix + "PictureFolder";
 
-        private static readonly string[] Areas = { "Avatars", "Worlds", "Volt Scripting", "Build & Upload", "Control Panel", "Docs", "Other" };
+        private static readonly string[] Areas = { "Avatars", "Worlds", "Props & Cosmetics", "Volt Scripting", "Build & Upload", "Control Panel", "Docs", "Other" };
         private static readonly string[] Frequencies = { "Every time", "Sometimes", "Once" };
 
         private sealed class Picture
@@ -87,7 +87,7 @@ namespace ParelVR.SDK.Core.ControlPanel
 
         private static string DraftArea
         {
-            get => SessionState.GetString(Prefix + "Area", ParelModeManager.Current == ParelProjectType.Avatar ? "Avatars" : "Worlds");
+            get => SessionState.GetString(Prefix + "Area", ParelModeManager.Current == ParelProjectType.Avatar ? "Avatars" : ParelModeManager.Current == ParelProjectType.Other ? "Props & Cosmetics" : "Worlds");
             set => SessionState.SetString(Prefix + "Area", value);
         }
 

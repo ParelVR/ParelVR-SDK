@@ -15,12 +15,29 @@ namespace ParelVR.SDK.Core.Settings
     {
         public static ParelProjectType Current { get; private set; }
 
+        /// <summary>Props or Cosmetics: what an Others project makes.</summary>
+        public static ParelOtherKind OtherKind => ParelProjectSettings.OtherKind;
+
         public static event Action OnModeChanged;
 
         static ParelModeManager()
         {
             Current = ParelProjectSettings.ProjectType;
             ActivateAll(Current);
+        }
+
+        /// <summary>Makes this an Others project making <paramref name="kind"/> (the tabs are rebuilt for it).</summary>
+        public static void SetOther(ParelOtherKind kind)
+        {
+            if (Current == ParelProjectType.Other && kind == OtherKind) return;
+            if (Current != ParelProjectType.Other)
+            {
+                ParelProjectSettings.Save(Current, kind);
+                SetMode(ParelProjectType.Other);
+                return;
+            }
+            ParelProjectSettings.Save(Current, kind);
+            OnModeChanged?.Invoke();
         }
 
         public static void SetMode(ParelProjectType newMode)

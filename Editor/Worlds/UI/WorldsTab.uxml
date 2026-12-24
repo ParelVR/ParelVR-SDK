@@ -77,6 +77,10 @@
             </ui:Foldout>
 
             <!-- Credits and Monetization are part of the world's info, closed until you need them -->
+            <ui:Foldout text="Trailer &amp; Gallery" value="false" class="bk-section">
+                <ui:VisualElement name="media-host"/>
+            </ui:Foldout>
+
             <ui:Foldout text="Credits" value="false" class="bk-section">
                 <ui:VisualElement name="credits-host"/>
             </ui:Foldout>

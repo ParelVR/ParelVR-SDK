@@ -253,7 +253,7 @@ namespace ParelVR.WorldSDK
                 bool spatialized = s.spatialize && !s.spatializePostEffects && ParelRaycastAudioEngine.HasSpatializer && s.spatialBlend > 0.5f;
                 // through the headset's 3D audio this filter hears the sound after its distance fade, else before it
                 float ratio = spatialized ? Mathf.Min(reach / Mathf.Max(roll, 0.0005f), 20f) : reach;
-                send = s.volume * ratio * owner.echoAmount * 0.55f;
+                send = s.volume * ratio * owner.echoAmount * 0.55f * ParelRaycastAudioEngine.EchoShare(s);
             }
 
             _tSL = send * (EchoSet ? RawEcho[0] : Mathf.Lerp(1f, Mathf.Max(_tDL, _tPL), 0.75f));

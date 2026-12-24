@@ -1,14 +1,9 @@
+using System;
 using System.Collections.Generic;
-using ParelVR.AvatarSDK;
 using UnityEngine;
 
-namespace ParelVR.SDK.Avatars.Validation
+namespace ParelVR.AvatarSDK
 {
-    /// <summary>
-    /// Avatar performance stats and rank, using VRChat's PC thresholds so creators get the same
-    /// Excellent / Good / Medium / Poor / Very Poor picture they're used to. Sent with the upload and
-    /// shown on the avatar in game.
-    /// </summary>
     public sealed class ParelAvatarPerformance
     {
         public enum Rank
@@ -44,8 +39,6 @@ namespace ParelVR.SDK.Avatars.Validation
         private static readonly int[] MotionBoneTransformLimits = { 16, 64, 128, 256 };
         private static readonly int[] MotionBoneColliderLimits = { 4, 8, 16, 32 };
         private static readonly int[] ContactLimits = { 8, 16, 24, 32 };
-
-        // Quest / Android (VRChat's mobile thresholds).
         private static readonly int[] MobileTriangleLimits = { 7500, 10000, 15000, 20000 };
         private static readonly int[] MobileMaterialLimits = { 1, 1, 2, 4 };
         private static readonly int[] MobileSkinnedMeshLimits = { 1, 1, 2, 2 };
@@ -57,7 +50,7 @@ namespace ParelVR.SDK.Avatars.Validation
         private static readonly int[] MobileMotionBoneColliderLimits = { 0, 4, 8, 16 };
         private static readonly int[] MobileContactLimits = { 2, 4, 8, 16 };
 
-        public static ParelAvatarPerformance Measure(GameObject root)
+        public static ParelAvatarPerformance Measure(GameObject root, Func<Renderer, bool> madeByPlatform = null)
         {
             var stats = new ParelAvatarPerformance();
             if (root == null) return stats;
@@ -65,7 +58,7 @@ namespace ParelVR.SDK.Avatars.Validation
             var bones = new HashSet<Transform>();
             foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
             {
-                if (renderer == null) continue;
+                if (renderer == null || madeByPlatform != null && madeByPlatform(renderer)) continue;
                 Mesh mesh = null;
                 if (renderer is SkinnedMeshRenderer smr)
                 {
@@ -110,10 +103,10 @@ namespace ParelVR.SDK.Avatars.Validation
                 Transform chain = motionBone.Root;
                 if (chain != null) stats.MotionBoneTransforms += chain.GetComponentsInChildren<Transform>(true).Length;
             }
-            stats.MotionBoneColliders = root.GetComponentsInChildren<ParelMotionBoneCollider>(true).Length;
-            // Local Only contacts run on the wearer's client alone and do not count, as with VRChat.
+            foreach (ParelMotionBoneCollider collider in root.GetComponentsInChildren<ParelMotionBoneCollider>(true))
+                if (collider.OwnerRootOverride == null) stats.MotionBoneColliders++;
             foreach (ParelContactBase contact in root.GetComponentsInChildren<ParelContactBase>(true))
-                if (!contact.localOnly) stats.Contacts++;
+                if (!contact.localOnly && contact.OwnerRootOverride == null) stats.Contacts++;
             return stats;
         }
 
@@ -136,8 +129,6 @@ namespace ParelVR.SDK.Avatars.Validation
                 return worst;
             }
         }
-
-        /// <summary>The rank on Quest / Android, which has much tighter limits.</summary>
         public Rank MobileRank
         {
             get

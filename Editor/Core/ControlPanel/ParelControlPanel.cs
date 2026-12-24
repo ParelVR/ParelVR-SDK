@@ -11,10 +11,10 @@ using global::ParelVR.SDK.Core.Http;
 namespace ParelVR.SDK.Core.ControlPanel
 {
     /// <summary>
-    /// ParelVR SDK's Control Panel, laid out like the VRChat SDK's: an Authentication tab (sign in /
+    /// ParelVR SDK's Control Panel, laid out like a familiar SDK panel: an Authentication tab (sign in /
     /// your account), the module tabs for the current project type (Builder, Content Manager -- found
     /// by reflection from IParelTab implementations), and a Settings tab. Module tabs need you to be
-    /// signed in, exactly like VRChat's.
+    /// signed in.
     /// </summary>
     public sealed class ParelControlPanel : EditorWindow
     {
@@ -176,7 +176,7 @@ namespace ParelVR.SDK.Core.ControlPanel
             _footerHost = _dashboard.Q<VisualElement>("tab-footer") ?? new VisualElement();
             _signedInLabel = _dashboard.Q<Label>("signed-in-as");
 
-            // Settings is a tab now, like VRChat's.
+            // Settings is a tab now.
             var settingsBtn = _dashboard.Q<Button>("settings-btn");
             if (settingsBtn != null) settingsBtn.style.display = DisplayStyle.None;
 
@@ -818,12 +818,32 @@ namespace ParelVR.SDK.Core.ControlPanel
             card.Add(BuildModeOption(
                 ParelProjectType.World,
                 "World Project",
-                "SDK will enable World development tools and disable Avatar development systems."));
+                "SDK will enable World development tools and turn the other project types' systems off."));
 
             card.Add(BuildModeOption(
                 ParelProjectType.Avatar,
                 "Avatar Project",
-                "SDK will enable Avatar development tools and disable World development systems."));
+                "SDK will enable Avatar development tools and turn the other project types' systems off."));
+
+            card.Add(BuildOtherOption());
+        }
+
+        // Others: Market items that are not worlds or avatars. The dropdown picks what this project makes.
+        private VisualElement BuildOtherOption()
+        {
+            VisualElement option = BuildModeOption(
+                ParelProjectType.Other,
+                "Others Project",
+                "Props players carry into any world (like the camera), or Cosmetics they wear (like the ring round their portals). Made here, listed on the Market.");
+            var kinds = new List<string> { "Props", "Cosmetics" };
+            var picker = new DropdownField("Makes", kinds, (int)ParelModeManager.OtherKind);
+            picker.AddToClassList("bk-field");
+            picker.style.marginTop = 8;
+            picker.style.maxWidth = 320;
+            picker.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+            picker.RegisterValueChangedCallback(evt => ParelModeManager.SetOther((ParelOtherKind)Mathf.Max(0, kinds.IndexOf(evt.newValue))));
+            option.Add(picker);
+            return option;
         }
 
         private VisualElement BuildModeOption(ParelProjectType mode, string title, string description)
@@ -856,7 +876,11 @@ namespace ParelVR.SDK.Core.ControlPanel
             descLabel.AddToClassList("bk-mode-option-desc");
             option.Add(descLabel);
 
-            option.RegisterCallback<ClickEvent>(_ => ParelModeManager.SetMode(mode));
+            option.RegisterCallback<ClickEvent>(_ =>
+            {
+                if (mode == ParelProjectType.Other) ParelModeManager.SetOther(ParelModeManager.OtherKind);
+                else ParelModeManager.SetMode(mode);
+            });
             return option;
         }
     }

@@ -5,9 +5,9 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// The avatar's Expression Parameters -- the same idea as VRChat's: every value the Expressions
+    /// The avatar's Expression Parameters: every value the Expressions
     /// Menu (the radial menu's Expressions page) can drive, and the avatar's FX animator reads.
-    /// Network-synced parameters share a 256-bit budget, costed exactly like VRChat:
+    /// Network-synced parameters share a 256-bit budget, costed per type:
     /// Bool = 1 bit, Int = 8 bits, Float = 8 bits.
     /// </summary>
     [CreateAssetMenu(fileName = "ExpressionParameters", menuName = "ParelVR/Avatars/Expression Parameters", order = 1)]
@@ -54,7 +54,7 @@ namespace ParelVR.AvatarSDK
 
         public static int CostOf(ValueType type) => type == ValueType.Bool ? 1 : 8;
 
-        /// <summary>Bits used by every network-synced parameter (VRChat's "Total Cost").</summary>
+        /// <summary>Bits used by every network-synced parameter ("Total Cost").</summary>
         public int CalcTotalCost()
         {
             int total = 0;

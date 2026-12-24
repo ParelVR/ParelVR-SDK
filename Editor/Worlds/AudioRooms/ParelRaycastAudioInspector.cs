@@ -42,7 +42,8 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 else EditorGUILayout.PropertyField(it, true);
             }
 
-            serializedObject.ApplyModifiedProperties();
+            if (!serializedObject.ApplyModifiedProperties()) return;
+            foreach (Object t in targets) AudioRoomsBaker.LinkSettings(((Component)t).gameObject.scene);
         }
 
         private void PresetRow()

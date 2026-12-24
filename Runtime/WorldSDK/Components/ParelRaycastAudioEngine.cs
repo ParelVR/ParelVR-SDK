@@ -1145,6 +1145,21 @@ namespace ParelVR.WorldSDK
 
         // ------------------------------------------------------------------ echo tail
 
+        /// <summary>
+        /// A sound's share of the echo tail is taken before its own channel's volume, and the tail plays on the world's
+        /// channel: a sound on another channel (players' voices) sends as much more or less as the player has that
+        /// channel turned up or down against the world's, so its echo goes with it.
+        /// </summary>
+        internal static float EchoShare(AudioSource s)
+        {
+            UnityEngine.Audio.AudioMixerGroup own = s.outputAudioMixerGroup;
+            UnityEngine.Audio.AudioMixerGroup tail = _instance != null && _instance._bus != null ? _instance._bus.outputAudioMixerGroup : null;
+            System.Func<UnityEngine.Audio.AudioMixerGroup, float> volume = ParelRaycastAudio.ChannelVolume;
+            if (volume == null || own == null || tail == null || own == tail) return 1f;
+            float world = volume(tail);
+            return world <= 0.0001f ? 0f : Mathf.Min(volume(own) / world, 4f);
+        }
+
         private void StartBus()
         {
             if (_bus == null) return;

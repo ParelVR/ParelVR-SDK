@@ -115,12 +115,15 @@ namespace ParelVR.Volt.Simulator
             _player.Setup(scene, options, localId, name, network);
             var worldMenu = go.AddComponent<SimulatedWorldMenu>();
             worldMenu.Setup(scene);
+            var achievements = go.AddComponent<SimulatedAchievements>();
+            achievements.Setup(scene);
             var portals = go.AddComponent<SimulatedPortals>();
             portals.Setup(_player);
 
             var services = new VoltPlatformServices
             {
                 WorldMenu = worldMenu,
+                Achievements = achievements,
                 Portals = portals,
                 Players = _player,
                 Info = _player,

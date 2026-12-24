@@ -2,7 +2,7 @@ using N = System.Numerics;
 
 namespace ParelVR.SDK.Worlds.AudioRooms
 {
-    /// <summary>Unity and System.Numerics vectors both ways (the room core has no Unity in it), and box sums.</summary>
+    /// <summary>Unity and System.Numerics vectors both ways (the room core works in System.Numerics), and box sums.</summary>
     internal static class AudioRoomsVectors
     {
         internal static UnityEngine.Vector3 ToUnity(this N.Vector3 v) => new UnityEngine.Vector3(v.X, v.Y, v.Z);

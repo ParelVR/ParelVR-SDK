@@ -1,5 +1,79 @@
 # Changelog
 
+## 1.34.0 (2026-12-24)
+
+### Market items (new)
+
+- **Others projects.** Next to World and Avatar, the project picker has **Others**, with **Props** or **Cosmetics**.
+  Props are yours to carry into any world, like the camera. Cosmetics are worn; the first one is the portal frame,
+  the ring around every portal you drop.
+- **Prop API.** `ParelPropDescriptor` (how it's held, what happens when you let go, gravity, throwing),
+  `ParelPropGrip`, `ParelPropAction` (trigger, shared with everyone or not, cooldown) and `ParelPropEffect` (objects,
+  sounds, particles, Animator, lights). **ParelVR > Props > New Prop** makes a starter prop.
+- **Portal frame API and template.** `ParelPortalFrame` takes spinning parts, glow and the portal's colour every
+  frame. **ParelVR > Cosmetics** has a measured blueprint (front and side views, metres and centimetres),
+  measurements drawn in the Scene view, an OBJ template for Blender and other modelling tools, and a starter frame.
+- **Build, publish and list.** The Builder checks the item (size, triangles, the doorway kept clear, depth), builds
+  PC and Quest, and publishes it with a picture. Content Manager lists your items and lets you list, price, unlist or
+  delete them. Free listings are open to everyone. Any price needs ParelVR+, and staff check every new item and
+  build before it goes on sale.
+- **Sell avatars.** Each avatar in Content Manager has **Market listing...** (needs ParelVR+). A paid avatar must be
+  Private, so only buyers can wear it.
+
+### World Achievements (new)
+
+- **ParelVR SDK > World > Create World Achievements** lists a world's achievements (name, description, picture,
+  counted goal, secret). Scripts use `VoltAchievements.Unlock`, `AddProgress`, `SetProgress`, `IsUnlocked` and the
+  `OnAchievementUnlocked` / `OnAchievementsLoaded` events. Press **K** in the simulator to see them.
+- These are **Volt API 1.8**: a world whose scripts use them needs a ParelVR version with API 1.8 to run its scripts.
+
+### Volt
+
+- **Scripts ask only for the Volt API they use.** Every compiled script used to be marked with the newest API in the
+  SDK, so each new SDK made every world it built need the newest ParelVR to run its scripts. Now a script is marked
+  with the newest API it actually calls or listens to, and worlds that stay with older calls keep working everywhere.
+
+### World page
+
+- **Trailer & Gallery.** A new section in the world's info: an MP4 (H.264) or WebM trailer up to 95 MB and up to 8
+  pictures, shown as the strip under the world's big picture (the trailer first, then the pictures). Sent with every
+  publish.
+- **Shop pictures.** Subscription tiers and in-game products each take a picture for their card in the Shop.
+
+### Projects
+
+- **Avatars get Import Project too.** Every avatar publish now saves the avatar's scene and prefab, with everything
+  they use, and uploads them. The avatar's **Import Project** button brings them back into this Unity project,
+  alongside what is already there.
+- **Import Project needs ParelVR+.** Your world or avatar project is still saved with every publish, so it's there
+  whenever you have ParelVR+.
+
+### Portals
+
+- **Scale Travellers** (on by default): when the linked portal is a different size, players and props come out
+  bigger or smaller by the same amount, as big as the view showed them. Go into a small portal and out of one four
+  times bigger, and you are four times bigger. Off: they keep their own size.
+- **Movement Follows Size** (0 to 1): how much a player's walking, running, flying, jumping, falling and step height
+  follow the size a portal gives them. 1: they move as they always do at any size. 0: the same speeds and heights in
+  metres at any size.
+- **Local Portal In / Out can be live windows.** New hook `ParelVRPortalHooks.CreateLocalPortal` lets the game draw
+  each end as a window into the other and move players and Rigidbody props through it. A window is entered and left
+  by its front only; Two Way means the Out leads back to its In, so nothing bounces between two windows on one wall.
+  The editor's simulator keeps the move-on-crossing behaviour.
+
+### Motion Bones
+
+- **`ParelMotionBone.Carry(Matrix4x4)` and `ParelMotionBoneSystem.Carry(Transform root, Matrix4x4)`.** Use these for
+  an avatar that is moved and turned in one go with nothing in between, such as through a portal. The chains go with
+  it and keep their swing. Without them the move reads as a teleport, and the chains start again from the animated
+  pose.
+
+### 3D audio
+
+- **A new or swapped 3D Audio Rooms Settings asset takes effect at once.** Changing the settings asset on a 3D Audio
+  Raycast in Rooms mode points the found rooms at it, so its Hearing While Playing values apply without finding the
+  rooms again.
+
 ## 1.33.0 (2026-12-17)
 
 ### Volt Property Sync (new)

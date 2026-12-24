@@ -101,7 +101,7 @@ namespace ParelVR.SDK.Port
                     .Values("allowCollision", "Nobody", "Everyone", "Everyone").Values("allowGrabbing", "Nobody", "Everyone", "Everyone")
                     .Values("allowPosing", "Nobody", "Everyone", "Everyone")
                     .Rename("False", "Nobody").Rename("True", "Everyone").Rename("Other", "Everyone")
-                    .Then(PhysBoneDone),
+                    .Then(BonePhysicsDone),
                 R("Contact sender", 1).Live("VRCContactSender").Print("collisionTags", "shapeType", "rootTransform").Not("receiverType")
                     .To<ParelContactSender>().Values("shapeType", "Sphere", "Capsule"),
                 R("Contact receiver", 1).Live("VRCContactReceiver").Print("collisionTags", "receiverType").To<ParelContactReceiver>()
@@ -273,7 +273,7 @@ namespace ParelVR.SDK.Port
                 job.Session.Note("'" + job.Go.name + "' used an animator override from another platform; set its FX layer on the ParelVR Avatar Descriptor.");
         }
 
-        private static void PhysBoneDone(PortJob job)
+        private static void BonePhysicsDone(PortJob job)
         {
             // "Other" on the other platform means a filter of self and others.
             Permission(job, "allowCollision", "collisionFilter");

@@ -37,6 +37,8 @@ namespace ParelVR.SDK.Core.Http
 
         private static void ApplyAuthHeaders(UnityWebRequest request)
         {
+            // Tells the backend this is the creator SDK, not an old game build (both send Unity's user agent).
+            request.SetRequestHeader("X-ParelVR-Client", "sdk");
             // A sign-in goes out bare, as from a signed-out panel, even when it replaces a ticket the server dropped.
             if (IsLoginCall(request.url)) return;
             if (!string.IsNullOrEmpty(ParelSession.UserId))

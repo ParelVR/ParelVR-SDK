@@ -39,6 +39,12 @@ namespace ParelVR.WorldSDK
         /// half-way through seen at the other end. Returns what it added, or null.
         /// </summary>
         public static Func<ParelVRPortal, Component> CreatePortal;
+        /// <summary>
+        /// Makes a Local Portal In / Out a real window into the other end: the other end seen through it live, players
+        /// walking or falling through it with nothing jumping, props seen half-way out of the other end. Returns what it
+        /// added, or null (then the end moves the player and props itself, as in the editor's simulator).
+        /// </summary>
+        public static Func<ParelVRLocalPortalEnd, Component> CreateLocalPortal;
 
         internal static Vector3? Head()
         {
@@ -79,6 +85,20 @@ namespace ParelVR.WorldSDK
         /// <summary>Somebody or something came out here from <paramref name="from"/> just now.</summary>
         protected abstract void ShowArrival(ParelVRLocalPortalEnd from);
 
+        /// <summary>The ParelVR doorway look is drawn here (off: the world's own models show where it is).</summary>
+        public abstract bool ShowsDoorway { get; }
+
+        /// <summary>Either side can be gone into (off: only the side the blue line points to).</summary>
+        public bool EntersFromBothSides => BothSides;
+
+        /// <summary>Props with a Rigidbody go in here.</summary>
+        public bool TakesProps => TakesObjects;
+
+        /// <summary>The game made this end a real window into the other one (it moves players and props itself).</summary>
+        public bool Seamless => seamless != null;
+
+        private Component seamless;
+
         /// <summary>Lying in the floor (its blue line points up): stepping onto it is going in, like into a hole.</summary>
         public bool InFloor => Vector3.Dot(transform.forward, Vector3.up) > 0.5f;
 
@@ -100,6 +120,7 @@ namespace ParelVR.WorldSDK
 
         protected virtual void OnEnable()
         {
+            if (seamless == null && ParelVRPortalHooks.CreateLocalPortal != null) seamless = ParelVRPortalHooks.CreateLocalPortal(this);
             hasLast = false;
             // Somebody already standing on a floor doorway as it switches on is taken once they step off and on.
             playerWaits = true;
@@ -111,6 +132,13 @@ namespace ParelVR.WorldSDK
 
         protected virtual void LateUpdate()
         {
+            // The game's window takes the player through (see CreateLocalPortal).
+            if (seamless != null)
+            {
+                hasLast = false;
+                return;
+            }
+
             ParelVRLocalPortalEnd to = LeadsTo;
             Vector3? headWorld = ParelVRPortalHooks.Head();
             if (to == null || headWorld == null)
@@ -235,7 +263,7 @@ namespace ParelVR.WorldSDK
         protected virtual void FixedUpdate()
         {
             ParelVRLocalPortalEnd to = LeadsTo;
-            if (to == null || !TakesObjects)
+            if (to == null || !TakesObjects || seamless != null)
             {
                 if (lastDepth.Count > 0 || waiting.Count > 0 || bodies.Count > 0)
                 {
@@ -410,6 +438,7 @@ namespace ParelVR.WorldSDK
         protected override bool BothSides => twoWay;
         protected override bool TakesObjects => objectsPass;
         protected override GameObject Doorway => doorway;
+        public override bool ShowsDoorway => showDoorway;
         // The doorway here already opens as the player comes near.
         protected override void ShowArrival(ParelVRLocalPortalEnd from) { }
 
@@ -419,7 +448,7 @@ namespace ParelVR.WorldSDK
         {
             base.OnEnable();
             if (exit != null) exit.Remember(this);
-            if (showDoorway && doorway == null && ParelVRPortalHooks.CreateDoorway != null)
+            if (showDoorway && !Seamless && doorway == null && ParelVRPortalHooks.CreateDoorway != null)
                 doorway = ParelVRPortalHooks.CreateDoorway(transform, size.y);
             if (doorway != null) doorway.SetActive(true);
         }

@@ -71,7 +71,7 @@ namespace ParelVR.SDK.Port
 
     /// <summary>
     /// Auto Port: takes components from other platforms out of a scene or an object and puts ParelVR's in their
-    /// place, with the same settings wherever ParelVR has them (avatar descriptors, PhysBones, contacts, stations,
+    /// place, with the same settings wherever ParelVR has them (avatar descriptors, bone physics, contacts, stations,
     /// pickups, object sync, mirrors, video players, spawn points, constraints, animator state behaviours and
     /// Expressions menus / parameters). Works with the other platform's SDK installed or not: without it the
     /// settings are read from the scene / prefab file. What ParelVR has nothing for is removed.

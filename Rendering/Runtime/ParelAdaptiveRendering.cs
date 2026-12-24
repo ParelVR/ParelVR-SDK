@@ -32,6 +32,9 @@ namespace ParelVR.Rendering
 
         private float _nextTargetCheck;
         private float _nextStatus;
+        // The last setup written to the log: the same one applied again (the graphics settings re-syncing their limits)
+        // is not written again (it was, over a thousand times in one session).
+        private string _lastApplied;
 
         /// <summary>
         /// Starts PVAR (or returns the running one). <paramref name="project"/> is the project's top quality setup and
@@ -136,7 +139,12 @@ namespace ParelVR.Rendering
         {
             Current = p;
             Applier.Apply(p);
-            RenderingLog.Notice("PVAR → " + p.Name + " (" + reason + "): " + Applier.Applied + ", render scale " + Applier.AppliedRenderScale.ToString("0.00"));
+            string applied = p.Name + ": " + Applier.Applied + ", render scale " + Applier.AppliedRenderScale.ToString("0.00");
+            if (applied != _lastApplied)
+            {
+                _lastApplied = applied;
+                RenderingLog.Notice("PVAR → " + p.Name + " (" + reason + "): " + Applier.Applied + ", render scale " + Applier.AppliedRenderScale.ToString("0.00"));
+            }
             try { ProfileChanged?.Invoke(p, reason); }
             catch (Exception e) { Debug.LogException(e); }
         }

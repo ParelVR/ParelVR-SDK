@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// VRChat's Playable Layer Control: blends a whole playable layer's weight (usually the Action
+    /// Playable Layer Control: blends a whole playable layer's weight (usually the Action
     /// layer in at the start of an emote and back out at the end).
     /// </summary>
     public sealed class ParelPlayableLayerControl : StateMachineBehaviour

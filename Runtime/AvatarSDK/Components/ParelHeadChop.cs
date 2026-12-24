@@ -5,7 +5,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// VRChat's Head Chop: in first person ParelVR hides your head so it doesn't block your view.
+    /// Head Chop: in first person ParelVR hides your head so it doesn't block your view.
     /// Head Chop chooses which bones get hidden and how much -- keep long hair or a hat brim visible,
     /// or hide extra bones (glasses on a neck bone) that the default would miss.
     /// </summary>

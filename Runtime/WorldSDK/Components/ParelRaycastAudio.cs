@@ -44,6 +44,9 @@ namespace ParelVR.WorldSDK
         /// <summary>Whether a sound is a player's voice (set by the game). Voices follow 3D Audio Rooms when a zone asks.</summary>
         public static Func<AudioSource, bool> IsPlayerVoice;
 
+        /// <summary>How loud the player has a mixer channel, 0-1 (set by the game; null or unknown channel = 1).</summary>
+        public static Func<UnityEngine.Audio.AudioMixerGroup, float> ChannelVolume;
+
         [Header("Hearing")]
         [Tooltip("Raycast: rays from your ears find the walls, corners and echoes as you move. Rooms: when the world is " +
                  "built, the SDK finds its rooms, doorways and walls; sound fills its room and flows on through doorways " +

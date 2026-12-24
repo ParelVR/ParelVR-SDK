@@ -61,6 +61,10 @@ namespace ParelVR.AvatarSDK
 
         public static int ActiveCount => Bones.Count;
 
+        public static IReadOnlyList<ParelMotionBone> All => Bones;
+
+        public static IReadOnlyList<ParelMotionBoneCollider> Colliders => AllColliders;
+
         /// <summary>Motion Bones simulated last frame.</summary>
         public static int SimulatedLastFrame { get; private set; }
 
@@ -75,6 +79,20 @@ namespace ParelVR.AvatarSDK
             if (bone == null || Bones.Contains(bone)) return;
             Bones.Add(bone);
             ParelAvatarDynamicsRunner.EnsureRunning();
+        }
+
+        /// <summary>
+        /// Every Motion Bone under <paramref name="root"/> goes with an avatar that was moved and turned in one go
+        /// (through a portal): see <see cref="ParelMotionBone.Carry"/>.
+        /// </summary>
+        public static void Carry(Transform root, Matrix4x4 move)
+        {
+            if (root == null) return;
+            for (int i = 0; i < Bones.Count; i++)
+            {
+                ParelMotionBone bone = Bones[i];
+                if (bone != null && bone.transform.IsChildOf(root)) bone.Carry(move);
+            }
         }
 
         public static void Unregister(ParelMotionBone bone)

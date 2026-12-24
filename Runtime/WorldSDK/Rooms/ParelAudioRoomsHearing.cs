@@ -104,7 +104,7 @@ namespace ParelVR.WorldSDK
                 return true;
             }
 
-            int ways = owner.aroundCorners ? _paths.Ways(zone, at, _ways, Mathf.Min(Playing.mostWays, WaysRoom)) : 0;
+            int ways = owner.aroundCorners ? _paths.Ways(zone, at, _ways, Mathf.Clamp(Playing.mostWays, 1, WaysRoom)) : 0;
             Through(owner, zone);
             for (int b = 0; b < 3; b++)
             {

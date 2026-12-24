@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// VRChat's Station: a seat other players (or the wearer) can use -- a chair, a shoulder to ride,
+    /// Station: a seat other players (or the wearer) can use -- a chair, a shoulder to ride,
     /// a vehicle. Needs a Collider on the same object so players can point at it and Use it.
     /// </summary>
     [DisallowMultipleComponent]

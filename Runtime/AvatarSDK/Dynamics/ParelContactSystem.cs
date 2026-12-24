@@ -21,6 +21,10 @@ namespace ParelVR.AvatarSDK
         public static int SenderCount => Senders.Count;
         public static int ReceiverCount => Receivers.Count;
 
+        public static IReadOnlyList<ParelContactSender> AllSenders => Senders;
+
+        public static IReadOnlyList<ParelContactReceiver> AllReceivers => Receivers;
+
         /// <summary>A touch started on a receiver. Platforms use it for world scripts and effects.</summary>
         public static event Action<ParelContactReceiver, ParelContactSender> ContactEntered;
         /// <summary>The last touch on a receiver ended.</summary>

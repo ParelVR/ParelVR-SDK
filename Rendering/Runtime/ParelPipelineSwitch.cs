@@ -33,6 +33,12 @@ namespace ParelVR.Rendering
         private static int _assetChanges;
 
         /// <summary>
+        /// Editor render checks switch the pipeline on purpose (and Unity rebuilds it on each of their renders): while
+        /// this is set, those switches are not reported as warnings.
+        /// </summary>
+        public static bool QuietChanges;
+
+        /// <summary>
         /// One pipeline for everything: the game, its menus and every world run on it and nothing switches per world.
         /// A world made for another pipeline loads on it all the same (the game shows its materials through stand-ins).
         /// Built-in (the default) means no single pipeline: each world runs on the pipeline it was made with.
@@ -98,14 +104,23 @@ namespace ParelVR.Rendering
         public static RenderPipelineKind RunnableFor(UnityEngine.SceneManagement.Scene scene) => Runnable(PipelineOfScene(scene.path));
 
         /// <summary>
-        /// Runs an already loaded world (one loaded beside the old world for a portal, walked into) on its pipeline, with
-        /// its own pipeline asset when it carries one, in one switch.
+        /// Runs an already loaded world (one loaded beside the old world for a portal, walked into) on its pipeline. On the
+        /// pipeline already running, the asset the doorway drew it with stays: a new asset starts the whole pipeline again
+        /// (every renderer, material and target) in the very frame the player steps through, and changes the look they saw
+        /// through the doorway. The world gets its own asset on its next ordinary join (<see cref="AdoptWorld"/>).
         /// </summary>
         public static RenderPipelineKind EnterWorld(UnityEngine.SceneManagement.Scene scene)
         {
             RenderPipelineKind made = PipelineOfScene(scene.path);
+            if (Runnable(made) == Current && Current != RenderPipelineKind.BuiltIn)
+            {
+                RenderPipelineAsset running = GraphicsSettings.currentRenderPipeline;
+                Debug.Log("[ParelVR Pipeline] Walked in through a portal: keeping the asset the doorway was drawn with" +
+                          (running != null ? " '" + running.name + "'" : string.Empty) + ".");
+                return Current;
+            }
             ParelWorldPipeline info = ParelWorldPipeline.Find(scene);
-            _worldAsset = info != null && info.Asset != null && KindOf(info.Asset) == Runnable(made) ? info.Asset : null;
+            _worldAsset = info != null && info.Asset != null && KindOf(info.Asset) == Runnable(made) && !KeepGameAssetInHeadset(info) ? info.Asset : null;
             if (_worldAsset != null) Debug.Log("[ParelVR Pipeline] Running the world on its own " + KindOf(_worldAsset) + " asset '" + _worldAsset.name + "'.");
             return Use(made);
         }
@@ -134,10 +149,8 @@ namespace ParelVR.Rendering
                 if (_worldAsset != null && _wanted != RenderPipelineKind.BuiltIn) { _worldAsset = null; return Use(_wanted); }
                 return Current;
             }
-            // In a headset the game's own asset (set up for VR) runs: a creator's desktop asset showed a black headset.
-            if (UnityEngine.XR.XRSettings.isDeviceActive)
+            if (KeepGameAssetInHeadset(info))
             {
-                Debug.Log("[ParelVR Pipeline] Headset on: keeping the game's asset instead of the world's '" + info.Asset.name + "'.");
                 if (_worldAsset != null) { _worldAsset = null; return Use(_wanted); }
                 return Current;
             }
@@ -154,6 +167,17 @@ namespace ParelVR.Rendering
         }
 
         private static RenderPipelineAsset _worldAsset;
+
+        /// <summary>
+        /// In a headset the game's own asset (set up for VR) runs, for joins and portal walk-ins alike: a creator's
+        /// desktop asset gave a black right eye and a broken left eye (2026-12-16, build 52: "FinalPost: invalid pass index 1").
+        /// </summary>
+        private static bool KeepGameAssetInHeadset(ParelWorldPipeline info)
+        {
+            if (!UnityEngine.XR.XRSettings.isDeviceActive) return false;
+            Debug.Log("[ParelVR Pipeline] Headset on: keeping the game's asset instead of the world's '" + info.Asset.name + "'.");
+            return true;
+        }
 
         private static RenderPipelineKind KindOf(RenderPipelineAsset a) =>
             a == null ? RenderPipelineKind.BuiltIn :
@@ -187,6 +211,7 @@ namespace ParelVR.Rendering
                 // once per world switch, never per frame.
                 RenderPipelineManager.activeRenderPipelineAssetChanged += (a, b) =>
                 {
+                    if (QuietChanges) return;
                     _assetChanges++;
                     if (_assetChanges <= 12 || _assetChanges % 50 == 0)
                         Debug.LogWarning("[ParelVR Pipeline] Pipeline asset changed #" + _assetChanges + ": " + (a ? a.name : "Built-in") + " -> " + (b ? b.name : "Built-in") +

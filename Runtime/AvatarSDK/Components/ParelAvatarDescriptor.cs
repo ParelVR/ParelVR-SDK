@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// Root descriptor for a ParelVR avatar -- the counterpart of VRChat's Avatar Descriptor, with the
+    /// Root descriptor for a ParelVR avatar -- the familiar Avatar Descriptor layout, with the
     /// same sections in the same order: View, LipSync, Eye Look, Playable Layers, Lower Body,
     /// Expressions and Colliders. Lives on the avatar's root next to its humanoid Animator. The
     /// avatar's Blueprint ID lives on the <see cref="ParelPipelineManager"/> next to it, which ties
@@ -41,7 +41,7 @@ namespace ParelVR.AvatarSDK
             Disabled = 2,
         }
 
-        /// <summary>How the eyelids are animated (VRChat's Eyelid Type).</summary>
+        /// <summary>How the eyelids are animated (Eyelid Type).</summary>
         public enum EyelidType
         {
             None = 0,
@@ -91,7 +91,7 @@ namespace ParelVR.AvatarSDK
             public static EyelidRotations Identity => new EyelidRotations { upper = EyeRotations.Identity, lower = EyeRotations.Identity };
         }
 
-        /// <summary>VRChat's "Eye Movements": how calm/excited and shy/confident the eyes behave.</summary>
+        /// <summary>"Eye Movements": how calm/excited and shy/confident the eyes behave.</summary>
         [Serializable]
         public struct EyeMovements
         {
@@ -128,7 +128,7 @@ namespace ParelVR.AvatarSDK
             public int[] eyelidsBlendshapes = { -1, -1, -1 };
         }
 
-        /// <summary>One playable layer slot (VRChat's CustomAnimLayer).</summary>
+        /// <summary>One playable layer slot (a custom animation layer).</summary>
         [Serializable]
         public struct CustomAnimLayer
         {
@@ -163,7 +163,7 @@ namespace ParelVR.AvatarSDK
         [SerializeField] private Transform jawBone;
         [SerializeField] private Vector3 jawClosedRotation;
         [SerializeField] private Vector3 jawOpenRotation = new Vector3(18f, 0f, 0f);
-        // Legacy: Jaw Flap Blend Shape now uses the Face Mesh above, like VRChat.
+        // Legacy: Jaw Flap Blend Shape now uses the Face Mesh above.
         [SerializeField, HideInInspector] private SkinnedMeshRenderer jawFlapMesh;
         [SerializeField] private string jawFlapBlendShape = string.Empty;
 
@@ -240,7 +240,7 @@ namespace ParelVR.AvatarSDK
         [SerializeField, HideInInspector] private string blueprintId = string.Empty;
         [SerializeField, HideInInspector] private string unityVersion = string.Empty;
 
-        // False until the 1.0 layout above has been copied into the VRChat-style layout.
+        // False until the 1.0 layout above has been copied into the current layout.
         [SerializeField, HideInInspector] private bool layoutUpgraded;
 
         private static CustomAnimLayer[] DefaultLayers(ParelAvatarLayer[] types)
@@ -260,7 +260,7 @@ namespace ParelVR.AvatarSDK
             set => avatarAnimator = value;
         }
 
-        /// <summary>True once the descriptor uses the current (VRChat-style) data layout.</summary>
+        /// <summary>True once the descriptor uses the current data layout.</summary>
         public bool LayoutUpgraded => layoutUpgraded;
 
         /// <summary>The Unity version the avatar was last built with.</summary>
@@ -277,7 +277,7 @@ namespace ParelVR.AvatarSDK
             set => viewPosition = value;
         }
 
-        /// <summary>Eye position relative to the avatar root (VRChat's "View Position").</summary>
+        /// <summary>Eye position relative to the avatar root ("View Position").</summary>
         public Vector3 ViewPoint
         {
             get => viewPosition != null && !viewPointInitialized ? transform.InverseTransformPoint(viewPosition.position) : viewPoint;
@@ -550,7 +550,7 @@ namespace ParelVR.AvatarSDK
         // Playable Layers
         // =========================================================================================
 
-        /// <summary>VRChat's "Customize" switch: false = every layer uses ParelVR's defaults.</summary>
+        /// <summary>The "Customize" switch: false = every layer uses ParelVR's defaults.</summary>
         public bool CustomizeAnimationLayers
         {
             get => layoutUpgraded ? customizeAnimationLayers : HasLegacyLayers();
@@ -669,7 +669,7 @@ namespace ParelVR.AvatarSDK
             return -1;
         }
 
-        /// <summary>Puts every playable layer back on ParelVR's defaults (VRChat's "Reset to Default").</summary>
+        /// <summary>Puts every playable layer back on ParelVR's defaults ("Reset to Default").</summary>
         public void ResetAnimationLayersToDefault()
         {
             baseAnimationLayers = DefaultLayers(BaseLayerTypes);
@@ -727,7 +727,7 @@ namespace ParelVR.AvatarSDK
             set => forceLocomotionAnimations = value;
         }
 
-        /// <summary>VRChat's Expressions "Customize" switch: false = no Expressions Menu / Parameters.</summary>
+        /// <summary>The Expressions "Customize" switch: false = no Expressions Menu / Parameters.</summary>
         public bool CustomExpressions
         {
             get => layoutUpgraded ? customExpressions : expressionsMenu != null || expressionParameters != null;
@@ -841,7 +841,7 @@ namespace ParelVR.AvatarSDK
         private Transform ResolveBone(HumanBodyBones bone) => IsHumanoid ? avatarAnimator.GetBoneTransform(bone) : null;
 
         // =========================================================================================
-        // Layout upgrade (SDK 1.0 -> VRChat-style layout)
+        // Layout upgrade (SDK 1.0 -> current layout)
         // =========================================================================================
 
         /// <summary>
@@ -962,7 +962,7 @@ namespace ParelVR.AvatarSDK
             if (world.HasValue) ViewPoint = transform.InverseTransformPoint(world.Value);
         }
 
-        /// <summary>Finds the face mesh and maps the 15 visemes by blend shape name (VRChat's "Auto Detect!").</summary>
+        /// <summary>Finds the face mesh and maps the 15 visemes by blend shape name ("Auto Detect!").</summary>
         public void AutoDetectLipSync(bool overwrite)
         {
             if (visemeSkinnedMesh == null || overwrite)
@@ -989,7 +989,7 @@ namespace ParelVR.AvatarSDK
             }
 
             if (!overwrite) return;
-            // No usable visemes: fall back like VRChat does -- jaw flap blend shape, then jaw bone.
+            // No usable visemes: fall back -- jaw flap blend shape, then jaw bone.
             if (visemeSkinnedMesh != null && visemeSkinnedMesh.sharedMesh != null && visemeSkinnedMesh.sharedMesh.blendShapeCount > 0)
             {
                 lipSync = LipSyncStyle.JawFlapBlendShape;

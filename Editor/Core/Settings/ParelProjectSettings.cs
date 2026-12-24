@@ -15,6 +15,9 @@ namespace ParelVR.SDK.Core.Settings
 
         public static ParelProjectType ProjectType { get; private set; } = DefaultProjectType;
 
+        /// <summary>Props or Cosmetics, for an Others project (kept when the project switches type and back).</summary>
+        public static ParelOtherKind OtherKind { get; private set; } = ParelOtherKind.Props;
+
         private static string SettingsFilePath =>
             Path.Combine(Application.dataPath, "..", "Library", LibraryFolder, "project-settings.json");
 
@@ -30,6 +33,7 @@ namespace ParelVR.SDK.Core.Settings
         private sealed class StoredSettings
         {
             public string projectType;
+            public string otherKind;
         }
 
         private static void MigrateLegacy()
@@ -66,6 +70,7 @@ namespace ParelVR.SDK.Core.Settings
                     return;
                 }
 
+                OtherKind = Enum.TryParse(stored.otherKind, out ParelOtherKind kind) ? kind : ParelOtherKind.Props;
                 if (Enum.TryParse(stored.projectType, out ParelProjectType parsed))
                 {
                     ProjectType = parsed;
@@ -83,15 +88,18 @@ namespace ParelVR.SDK.Core.Settings
             }
         }
 
-        public static void Save(ParelProjectType projectType)
+        public static void Save(ParelProjectType projectType) => Save(projectType, OtherKind);
+
+        public static void Save(ParelProjectType projectType, ParelOtherKind otherKind)
         {
             ProjectType = projectType;
+            OtherKind = otherKind;
 
             try
             {
                 string path = SettingsFilePath;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var stored = new StoredSettings { projectType = projectType.ToString() };
+                var stored = new StoredSettings { projectType = projectType.ToString(), otherKind = otherKind.ToString() };
                 File.WriteAllText(path, JsonUtility.ToJson(stored));
             }
             catch (Exception ex)

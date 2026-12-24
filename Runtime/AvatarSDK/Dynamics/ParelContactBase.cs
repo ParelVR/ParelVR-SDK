@@ -74,6 +74,15 @@ namespace ParelVR.AvatarSDK
         /// <summary>True for contacts that are part of a world rather than an avatar.</summary>
         public bool IsWorldContact => OwnerRoot == null;
 
+        public void WorldShape(out Vector3 a, out Vector3 b, out float radius, out Quaternion rotation, out Vector3 halfSize)
+        {
+            a = WorldA;
+            b = WorldB;
+            radius = WorldRadius;
+            rotation = WorldRotation;
+            halfSize = WorldHalfSize;
+        }
+
         internal void UpdateWorld(float deltaTime)
         {
             Transform root = Root;

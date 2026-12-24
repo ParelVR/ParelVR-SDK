@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// VRChat's Spatial Audio Source: how an AudioSource on the avatar sounds to other people --
+    /// Spatial Audio Source: how an AudioSource on the avatar sounds to other people --
     /// gain, falloff distances and whether it's positional. ParelVR caps these so nobody can blast a
     /// whole instance.
     /// </summary>

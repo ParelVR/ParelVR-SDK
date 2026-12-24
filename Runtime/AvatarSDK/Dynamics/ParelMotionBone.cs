@@ -283,7 +283,22 @@ namespace ParelVR.AvatarSDK
             }
         }
 
-        internal Bounds WorldBounds => _bounds;
+        public Bounds WorldBounds => _bounds;
+
+        public bool TryShownParticle(int index, out Vector3 position, out int parent, out float radius)
+        {
+            if (index < 0 || index >= _count || index >= _shown.Length)
+            {
+                position = default;
+                parent = -1;
+                radius = 0f;
+                return false;
+            }
+            position = _shown[index];
+            parent = _particles[index].Parent;
+            radius = _particles[index].Radius;
+            return true;
+        }
 
         private void OnEnable()
         {
@@ -319,6 +334,34 @@ namespace ParelVR.AvatarSDK
 
         /// <summary>Drops all motion and starts again from the animated pose (call after teleporting an avatar).</summary>
         public void ResetSimulation() => _needsReset = true;
+
+        /// <summary>
+        /// The whole avatar was moved and turned in one go, with nothing in between (carried through a portal): the chain
+        /// goes with it exactly and keeps its swing. Without this the move reads as a teleport (the chain starts again from
+        /// the animated pose) or a fast turn (it is swung round).
+        /// </summary>
+        public void Carry(Matrix4x4 move)
+        {
+            if (!_built || _count == 0) return;
+            Quaternion turn = move.rotation;
+            for (int i = 0; i < _count; i++)
+            {
+                ref Particle p = ref _particles[i];
+                p.Position = move.MultiplyPoint3x4(p.Position);
+                p.PrevPosition = move.MultiplyPoint3x4(p.PrevPosition);
+                p.AnimPosition = move.MultiplyPoint3x4(p.AnimPosition);
+                p.PrevAnimPosition = move.MultiplyPoint3x4(p.PrevAnimPosition);
+                p.AnimRotation = turn * p.AnimRotation;
+                p.PrevAnimRotation = turn * p.PrevAnimRotation;
+                p.LimitFrame = turn * p.LimitFrame;
+            }
+
+            for (int i = 0, n = Mathf.Min(_count, _shown.Length); i < n; i++) _shown[i] = move.MultiplyPoint3x4(_shown[i]);
+            _prevFrameAnchor = move.MultiplyPoint3x4(_prevFrameAnchor);
+            _frameAnchor = move.MultiplyPoint3x4(_frameAnchor);
+            _stepAnchor = move.MultiplyPoint3x4(_stepAnchor);
+            _lastAnchorRotation = turn * _lastAnchorRotation;
+        }
 
         private void MarkForRebuild()
         {

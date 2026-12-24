@@ -135,7 +135,10 @@ namespace ParelVR.Rendering
         /// While held: puts back whatever something else changed since (the game's settings modules re-apply the player's
         /// texture quality, mesh LOD and so on after every scene load). Only differing values are written.
         /// </summary>
-        public static void KeepHeld() => _held?.Apply();
+        public static void KeepHeld() => _applied?.Apply();
+
+        /// <summary>A copy to change without touching these.</summary>
+        public ParelWorldQuality Copy() => (ParelWorldQuality)MemberwiseClone();
 
         public override string ToString() =>
             $"'{LevelName}': LOD bias {LodBias:0.##} (max level {MaximumLodLevel}), aniso {Anisotropic}, texture limit {TextureMipLimit}, realtime probes {RealtimeReflectionProbes}, " +
@@ -143,12 +146,43 @@ namespace ParelVR.Rendering
 
         // ---- the hold -------------------------------------------------------------------------------------------
 
-        private static ParelWorldQuality _held, _before;
+        private static ParelWorldQuality _held, _applied, _before;
         private static bool _hooked;
 
         /// <summary>The world's settings the game runs on now, or null. While set, the game's own quality code
-        /// (graphics settings, adaptive rendering) leaves Unity's quality settings alone.</summary>
+        /// (graphics settings, adaptive rendering) leaves Unity's quality settings alone; the player's own graphics
+        /// settings come in through <see cref="PlayerLimits"/>.</summary>
         public static ParelWorldQuality Held => _held;
+
+        /// <summary>
+        /// The player's graphics settings laid under the world's (set by the game): given the world's settings, a copy
+        /// taken down to the player's presets. The world's own values are the most they get.
+        /// </summary>
+        public static Func<ParelWorldQuality, ParelWorldQuality> PlayerLimits;
+
+        /// <summary>The player changed a graphics setting: the held world's settings go on again under it.</summary>
+        public static void PlayerLimitsChanged()
+        {
+            if (_held == null) return;
+            _applied = Limited(_held);
+            _applied.Apply();
+        }
+
+        private static ParelWorldQuality Limited(ParelWorldQuality world)
+        {
+            try { return PlayerLimits?.Invoke(world) ?? world; }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                return world;
+            }
+        }
+
+        /// <summary>The game's own shadowmask mode, also while a world's settings are held.</summary>
+        public static ShadowmaskMode GameShadowmask => _before != null ? _before.ShadowmaskMode : QualitySettings.shadowmaskMode;
+
+        /// <summary>A copy of the game's own settings as they were when the hold began, or null while nothing is held.</summary>
+        public static ParelWorldQuality Game => _before?.Copy();
 
         /// <summary>Raised when the world's settings were let go: the game's own quality settings should go back on.</summary>
         public static event Action Released;
@@ -164,10 +198,11 @@ namespace ParelVR.Rendering
             {
                 _hooked = true;
                 // A quality level change loads that level's values over the world's: put the world's back.
-                QualitySettings.activeQualityLevelChanged += (from, to) => _held?.Apply();
+                QualitySettings.activeQualityLevelChanged += (from, to) => _applied?.Apply();
             }
-            world.Apply();
-            Debug.Log("[ParelVR Quality] Running on the world's own quality settings " + world + ".");
+            _applied = Limited(world);
+            _applied.Apply();
+            Debug.Log("[ParelVR Quality] Running on the world's own quality settings " + world + ", under the player's: " + _applied + ".");
         }
 
         /// <summary>The game's own settings go back.</summary>
@@ -175,6 +210,10 @@ namespace ParelVR.Rendering
         {
             if (_held == null) return;
             _held = null;
+            _applied = null;
+            // A game that puts its own settings back (Released) sets its texture limit as it is now: from the one taken
+            // when the hold began as well, every texture was uploaded twice on the way out.
+            if (_before != null && Released != null) _before.TextureMipLimit = QualitySettings.globalTextureMipmapLimit;
             _before?.Apply();
             _before = null;
             Debug.Log("[ParelVR Quality] Back on the game's quality settings.");

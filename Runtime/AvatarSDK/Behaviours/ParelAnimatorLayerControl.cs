@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ParelVR.AvatarSDK
 {
-    /// <summary>VRChat's Animator Layer Control: blends one layer (by index) inside a playable layer's controller.</summary>
+    /// <summary>Animator Layer Control: blends one layer (by index) inside a playable layer's controller.</summary>
     public sealed class ParelAnimatorLayerControl : StateMachineBehaviour
     {
         public ParelBlendableLayer playable = ParelBlendableLayer.FX;

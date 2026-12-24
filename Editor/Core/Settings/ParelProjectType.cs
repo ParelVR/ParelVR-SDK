@@ -7,6 +7,16 @@ namespace ParelVR.SDK.Core.Settings
     public enum ParelProjectType
     {
         World,
-        Avatar
+        Avatar,
+        /// <summary>Market items that are neither: props and cosmetics (which one: <see cref="ParelOtherKind"/>).</summary>
+        Other
+    }
+
+    /// <summary>What an Others project makes: user props (held items a player brings into any world, like the camera)
+    /// or cosmetics (worn looks, such as the ring round a player's portals).</summary>
+    public enum ParelOtherKind
+    {
+        Props,
+        Cosmetics
     }
 }

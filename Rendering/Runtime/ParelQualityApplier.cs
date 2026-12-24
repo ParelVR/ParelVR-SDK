@@ -79,7 +79,7 @@ namespace ParelVR.Rendering
                 ShadowCascades = Mathf.Min(u.ShadowCascades, p.ShadowCascades),
                 ShadowResolution = (ShadowResolution)Mathf.Min((int)u.ShadowResolution, p.ShadowResolution),
                 PixelLights = Mathf.Min(u.PixelLights, p.PixelLights),
-                LodBias = Mathf.Max(0.1f, Mathf.Min(u.LodBias, Project.LodBias * p.LodBiasScale)),
+                LodBias = LodBiasUnder(p, u.LodBias, Project.LodBias),
                 ParticleRaycastBudget = Mathf.Min(u.ParticleRaycastBudget, p.ParticleRaycastBudget),
                 SoftParticles = u.SoftParticles && p.SoftParticles,
                 RealtimeReflectionProbes = u.RealtimeReflectionProbes && p.RealtimeReflectionProbes,
@@ -88,6 +88,12 @@ namespace ParelVR.Rendering
                 Foveation = Mathf.Max(u.Foveation, p.MinFoveation),
             };
         }
+
+        /// <summary>
+        /// The LOD bias <paramref name="p"/> leads to: its share of <paramref name="top"/> (the setup its scales are of),
+        /// never above <paramref name="ceiling"/> nor under 0.1. A world held on its creator's settings is capped the same way.
+        /// </summary>
+        public static float LodBiasUnder(QualityProfile p, float ceiling, float top) => Mathf.Max(0.1f, Mathf.Min(ceiling, top * p.LodBiasScale));
 
         public void Apply(QualityProfile p)
         {

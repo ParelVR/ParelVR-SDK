@@ -26,6 +26,9 @@ namespace ParelVR.SDK.Worlds.Components
         [HideInInspector]
         public ParelWorldMonetization monetization = new ParelWorldMonetization();
 
+        [HideInInspector]
+        public ParelWorldMedia media = new ParelWorldMedia();
+
         [Tooltip("Named values every player carries in this world (team, role, toggles), read and written by world scripts. Edit them in ParelVR SDK > Volt > Settings > Player Parameters.")]
         public ParelPlayerParameters playerParameters;
     }

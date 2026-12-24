@@ -131,7 +131,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 catch (RoomBudgetException) when (leaf < detail.coarsestCell || ground < detail.coarsestGroundCell)
                 {
                     if (ground < detail.coarsestGroundCell) ground = Mathf.Min(2f * ground, detail.coarsestGroundCell);
-                    else leaf *= 2f;
+                    else leaf = Mathf.Min(2f * leaf, detail.coarsestCell);
                 }
             }
         }

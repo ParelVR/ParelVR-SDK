@@ -12,7 +12,7 @@ using UnityEngine;
 namespace ParelVR.SDK.Avatars.Inspectors
 {
     /// <summary>
-    /// Inspector for the Parel Avatar Descriptor, laid out the way VRChat creators already know: View,
+    /// Inspector for the Parel Avatar Descriptor, laid out the way avatar creators already know: View,
     /// LipSync, Eye Look, Playable Layers, Lower Body, Expressions and Colliders, with Edit / Preview
     /// buttons that pose the avatar in the Scene view. ParelVR's own extras (scaling, overrides and
     /// the Avatar Tools summary) sit in one section at the bottom.

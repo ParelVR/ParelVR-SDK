@@ -5,12 +5,12 @@ using UnityEngine;
 namespace ParelVR.SDK.Avatars.Tools
 {
     /// <summary>
-    /// Turns the PhysBones (and PhysBone colliders) of an avatar made for another platform into Motion Bones. Motion
+    /// Turns the bone physics components (and their colliders) of an avatar made for another platform into Motion Bones. Motion
     /// Bones use the same names and value ranges, so a chain moves the same after converting. Done by Auto Port, so it
     /// works with or without that platform's SDK in the project (without it the settings are read from the saved
     /// scene / prefab), and the originals are removed rather than switched off.
     /// </summary>
-    public static class ParelPhysBoneConverter
+    public static class ParelBonePhysicsConverter
     {
         [MenuItem("ParelVR SDK/Avatar Tools/Convert to Motion Bones", priority = 120)]
         private static void ConvertSelected()

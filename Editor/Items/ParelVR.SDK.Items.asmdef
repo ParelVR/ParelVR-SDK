@@ -1,0 +1,22 @@
+{
+    "name": "ParelVR.SDK.Items",
+    "rootNamespace": "ParelVR.SDK.Items",
+    "references": [
+        "ParelVR.SDK.Core",
+        "ParelVR.SDK.Build",
+        "ParelVR.SDK.Backend",
+        "ParelVR.ItemSDK",
+        "ParelVR.Rendering.Core",
+        "ParelVR.Rendering",
+        "ParelVR.Rendering.Editor"
+    ],
+    "includePlatforms": ["Editor"],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// VRChat's Animator Play Audio: plays (or stops) clips on one of the avatar's AudioSources when
+    /// Animator Play Audio: plays (or stops) clips on one of the avatar's AudioSources when
     /// its state is entered or exited, with random / round-robin / parameter-chosen clips.
     /// </summary>
     public sealed class ParelAnimatorPlayAudio : StateMachineBehaviour

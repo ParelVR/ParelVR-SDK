@@ -1,7 +1,7 @@
 # ParelVR Volt API lock. Records the released contract so a later change cannot break it by accident.
 # Updated by 'voltapigen --update-lock' when a release is cut.
-version 1.5
-hash 26907cff1c53bb3659087674bbb41fe8948f242cdb6736bf60dab1102d8b21fe
+version 1.8
+hash 4f6b03890f7f3e72eeebf61560543eae65bb0719faa7ac2927b6f2826065235a
 M 62a2e1ca 0 1 0 F:UnityEngine.Mathf.Epsilon
 M f7ac2aa8 4 0 16 M:ParelVR.Volt.Animation.VoltAnimator.CrossFade(System.String,System.Single,System.Int32)
 M 0aa79038 2 1 0 M:ParelVR.Volt.Animation.VoltAnimator.GetBool(System.String)
@@ -417,6 +417,82 @@ M 3d817657 2 0 513 M:ParelVR.Volt.Players.VoltPlayer.set_GravityStrength(System.
 M e182c753 2 0 513 M:ParelVR.Volt.Players.VoltPlayer.set_JumpImpulse(System.Single)
 M 4b70445e 2 0 513 M:ParelVR.Volt.Players.VoltPlayer.set_RunSpeed(System.Single)
 M 7f2db44e 2 0 513 M:ParelVR.Volt.Players.VoltPlayer.set_WalkSpeed(System.Single)
+M 8b5b91c1 2 1 0 M:ParelVR.Volt.Portals.VoltPortal.CarryDirection(UnityEngine.Vector3)
+M 42f00654 2 1 0 M:ParelVR.Volt.Portals.VoltPortal.CarryPoint(UnityEngine.Vector3)
+M 5f5b6a86 2 1 0 M:ParelVR.Volt.Portals.VoltPortal.CarryRotation(UnityEngine.Quaternion)
+M 66e30807 2 1 0 M:ParelVR.Volt.Portals.VoltPortal.DistanceToPlane(UnityEngine.Vector3)
+M 5f8d3b13 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.Find(System.String)
+M 7f518311 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.Get(ParelVR.Volt.Objects.VoltGameObject)
+M 9be1bf7c 0 1 0 M:ParelVR.Volt.Portals.VoltPortal.GetAll
+M 5fec641b 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.GetObjectsInside
+M ffdfca99 2 1 0 M:ParelVR.Volt.Portals.VoltPortal.IsInFront(UnityEngine.Vector3)
+M 341ea6e0 2 1 0 M:ParelVR.Volt.Portals.VoltPortal.IsInOpening(UnityEngine.Vector3)
+M 493ce879 2 1 16 M:ParelVR.Volt.Portals.VoltPortal.Send(ParelVR.Volt.Objects.VoltGameObject)
+M 3f3a60ad 1 1 1 M:ParelVR.Volt.Portals.VoltPortal.SendLocalPlayer
+M ea5ff43b 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_DrawDistance
+M 69173a5a 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_EdgeGlow
+M 9a1b5c23 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_Enabled
+M 156a199b 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_Forward
+M 3096558b 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_GameObject
+M 92cf4069 0 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_IsAvailable
+M d2737d52 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_IsLocalPlayerReachingIn
+M 6a11d282 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_IsOpen
+M 752eef0c 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_IsValid
+M ef3dfdd5 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_KeepMomentum
+M 38af74eb 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_LastPass
+M 03917b35 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_LinkedPortal
+M caf58dd5 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_Name
+M ddaf112c 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_NestedColor
+M d50ada03 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_ObjectsPass
+M 2b3cbb6f 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_OpeningCenter
+M db0fc143 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_OpeningSize
+M 7143b83e 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_PassCount
+M 69b2a01d 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_PlayersPass
+M cc1dade1 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_Position
+M 5d8093bc 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_Right
+M c55a5d3c 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_Rotation
+M 97a9bf8e 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_Transform
+M 1d540951 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_TwoSided
+M 7224006b 1 1 0 M:ParelVR.Volt.Portals.VoltPortal.get_Up
+M 395a1ab5 2 0 16 M:ParelVR.Volt.Portals.VoltPortal.set_DrawDistance(System.Single)
+M d0b86c63 2 0 16 M:ParelVR.Volt.Portals.VoltPortal.set_EdgeGlow(UnityEngine.Color)
+M aa1975cd 2 0 16 M:ParelVR.Volt.Portals.VoltPortal.set_Enabled(System.Boolean)
+M c74b7bb3 2 0 16 M:ParelVR.Volt.Portals.VoltPortal.set_KeepMomentum(System.Boolean)
+M f3d8b677 2 0 16 M:ParelVR.Volt.Portals.VoltPortal.set_LinkedPortal(ParelVR.Volt.Portals.VoltPortal)
+M 13620105 2 0 16 M:ParelVR.Volt.Portals.VoltPortal.set_NestedColor(UnityEngine.Color)
+M 409853ed 2 0 16 M:ParelVR.Volt.Portals.VoltPortal.set_ObjectsPass(System.Boolean)
+M 143b3ec3 2 0 16 M:ParelVR.Volt.Portals.VoltPortal.set_PlayersPass(System.Boolean)
+M 1bd23c17 2 0 16 M:ParelVR.Volt.Portals.VoltPortal.set_TwoSided(System.Boolean)
+M 24f35b16 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_AngularVelocity
+M 4386d8ea 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Distance
+M 6eca9c1a 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_EnterPosition
+M aa77086f 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_EnterRotation
+M c1a76602 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_EnterVelocity
+M a46d3cbb 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Entrance
+M aa7a3e6d 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Exit
+M 142e8ea2 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_ExitPosition
+M debaf607 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_ExitRotation
+M 17ff635a 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_ExitVelocity
+M 20713e6e 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Frame
+M 855a8180 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_FromFront
+M 12c0585c 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_GameObject
+M 96aae265 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_IsLocalPlayer
+M 38f7eec2 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_IsObject
+M afe9ae08 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_IsPlayer
+M 3209d39b 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_IsRemote
+M 645934e9 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Mass
+M a62b020e 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Name
+M a06869a7 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_OpeningPoint
+M 68e49c7c 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Part
+M d6955928 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Player
+M a1423ea0 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Rigidbody
+M 96ee5544 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Size
+M 29e3b838 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Speed
+M d08a17cc 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Time
+M 776aac31 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_TimeSinceLastTrip
+M aa04c483 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Trips
+M 2742c4f2 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_Turn
+M 1c183571 1 1 0 M:ParelVR.Volt.Portals.VoltPortalPass.get_WasHeld
 M 34c6ab31 2 0 16 M:ParelVR.Volt.Rendering.VoltRenderTexture.Clear(UnityEngine.Color)
 M fca4c84c 2 1 16 M:ParelVR.Volt.Rendering.VoltRenderTexture.Create(System.Int32,System.Int32)
 M 438d3920 1 0 16 M:ParelVR.Volt.Rendering.VoltRenderTexture.Release
@@ -431,8 +507,18 @@ M 3b1631f8 2 1 16 M:ParelVR.Volt.Scene.VoltScene.Instantiate(ParelVR.Volt.Object
 M b998c4aa 3 1 16 M:ParelVR.Volt.Scene.VoltScene.Instantiate(ParelVR.Volt.Objects.VoltGameObject,UnityEngine.Vector3,UnityEngine.Quaternion)
 M 086a28e9 1 0 0 M:ParelVR.Volt.Scene.VoltScene.Switch(System.String)
 M b8fbac69 0 1 0 M:ParelVR.Volt.Scene.VoltScene.get_RootObjects
+M 27aa483f 2 0 0 M:ParelVR.Volt.Storage.VoltAchievements.AddProgress(System.String,System.Int32)
 M 863ef10c 1 1 64 M:ParelVR.Volt.Storage.VoltAchievements.Check(System.String)
+M bc3f4635 1 1 0 M:ParelVR.Volt.Storage.VoltAchievements.GetGoal(System.String)
+M d8c66545 1 1 0 M:ParelVR.Volt.Storage.VoltAchievements.GetProgress(System.String)
+M 72354dad 1 1 0 M:ParelVR.Volt.Storage.VoltAchievements.IsUnlocked(System.String)
+M 56cd25f8 2 0 0 M:ParelVR.Volt.Storage.VoltAchievements.SetProgress(System.String,System.Int32)
+M b2cc1a8a 1 0 0 M:ParelVR.Volt.Storage.VoltAchievements.Unlock(System.String)
 M eb0db66e 2 1 64 M:ParelVR.Volt.Storage.VoltAchievements.Unlock(System.String,System.String)
+M ab90e631 0 1 0 M:ParelVR.Volt.Storage.VoltAchievements.get_Count
+M 55d83065 0 1 0 M:ParelVR.Volt.Storage.VoltAchievements.get_IsAvailable
+M 762e24af 0 1 0 M:ParelVR.Volt.Storage.VoltAchievements.get_IsLoaded
+M 35a64e1e 0 1 0 M:ParelVR.Volt.Storage.VoltAchievements.get_UnlockedCount
 M 6658db7b 1 1 64 M:ParelVR.Volt.Storage.VoltLeaderboard.Load(System.String)
 M 35bf4c79 3 1 64 M:ParelVR.Volt.Storage.VoltLeaderboard.Submit(System.String,System.Int32,System.Boolean)
 M 225927a2 2 1 64 M:ParelVR.Volt.Storage.VoltStorage.Delete(ParelVR.Volt.Storage.VoltStorageScope,System.String)
@@ -495,6 +581,18 @@ M 3ff4d76f 2 0 16 M:ParelVR.Volt.UI.VoltToggle.set_Interactable(System.Boolean)
 M e415c584 2 0 16 M:ParelVR.Volt.UI.VoltToggle.set_IsOn(System.Boolean)
 M 0d4212c8 1 1 0 M:ParelVR.Volt.UI.VoltUI.ColorToHex(UnityEngine.Color)
 M a80bf72c 1 0 16 M:ParelVR.Volt.UI.VoltUI.RebuildLayout(ParelVR.Volt.UI.VoltPanel)
+M e5c2f37f 1 1 0 M:ParelVR.Volt.UI.VoltWorldMenu.GetOption(System.String)
+M 7a385f27 1 1 0 M:ParelVR.Volt.UI.VoltWorldMenu.GetSlider(System.String)
+M 435837a0 1 1 0 M:ParelVR.Volt.UI.VoltWorldMenu.GetToggle(System.String)
+M f2347fda 1 0 1 M:ParelVR.Volt.UI.VoltWorldMenu.Open(System.String)
+M dcf652e8 2 0 0 M:ParelVR.Volt.UI.VoltWorldMenu.SetDescription(System.String,System.String)
+M 07356849 2 0 0 M:ParelVR.Volt.UI.VoltWorldMenu.SetInteractable(System.String,System.Boolean)
+M 0b353bfc 2 0 0 M:ParelVR.Volt.UI.VoltWorldMenu.SetLabel(System.String,System.String)
+M e90e08ce 2 0 0 M:ParelVR.Volt.UI.VoltWorldMenu.SetOption(System.String,System.Int32)
+M 53c15834 2 0 0 M:ParelVR.Volt.UI.VoltWorldMenu.SetSlider(System.String,System.Single)
+M b4de027b 2 0 0 M:ParelVR.Volt.UI.VoltWorldMenu.SetToggle(System.String,System.Boolean)
+M 23eeb17f 2 0 0 M:ParelVR.Volt.UI.VoltWorldMenu.SetVisible(System.String,System.Boolean)
+M 317ef7f9 0 1 0 M:ParelVR.Volt.UI.VoltWorldMenu.get_IsAvailable
 M c09c7cee 2 0 2048 M:ParelVR.Volt.Video.VoltVideoPlayer.LoadUrl(ParelVR.Volt.Web.VoltUrl)
 M 983b3585 1 0 2048 M:ParelVR.Volt.Video.VoltVideoPlayer.Pause
 M 28db0feb 1 0 2048 M:ParelVR.Volt.Video.VoltVideoPlayer.Play
@@ -1370,6 +1468,8 @@ T 69c2aaf4 ParelVR.Volt.Players.VoltFinger
 T 64c4371c ParelVR.Volt.Players.VoltGesture
 T 135d5878 ParelVR.Volt.Players.VoltPlayer
 T d9c5079a ParelVR.Volt.Players.VoltTrackingPoint
+T 1e48e1a4 ParelVR.Volt.Portals.VoltPortal
+T de9c9ffd ParelVR.Volt.Portals.VoltPortalPass
 T c4bd961a ParelVR.Volt.Rendering.VoltRenderTexture
 T 0d410b46 ParelVR.Volt.Rendering.VoltTexture
 T 31386215 ParelVR.Volt.Scene.VoltScene
@@ -1389,6 +1489,7 @@ T d53a1198 ParelVR.Volt.UI.VoltSlider
 T 8745884a ParelVR.Volt.UI.VoltText
 T 1527df49 ParelVR.Volt.UI.VoltToggle
 T f2794ae7 ParelVR.Volt.UI.VoltUI
+T bdf64280 ParelVR.Volt.UI.VoltWorldMenu
 T 21bc5a21 ParelVR.Volt.Video.VoltVideoError
 T f723c4b0 ParelVR.Volt.Video.VoltVideoPlayer
 T c13b79c4 ParelVR.Volt.VoltBehaviour
@@ -1427,6 +1528,7 @@ E 21 1 0 OnPlayerLeft
 E 22 1 0 OnPlayerRespawned
 E 23 1 0 OnStationEntered
 E 24 1 0 OnStationExited
+E 25 1 0 OnPlayerReady
 E 30 1 0 OnOwnershipTransferred
 E 31 2 1 OnOwnershipRequest
 E 32 0 0 OnPreSerialization
@@ -1453,3 +1555,13 @@ E 74 2 0 OnVideoError
 E 80 2 0 OnInputAction
 E 81 2 0 OnDialogResult
 E 90 2 0 OnPurchaseCompleted
+E 100 1 0 OnWorldMenuButton
+E 101 2 0 OnWorldMenuToggle
+E 102 2 0 OnWorldMenuSlider
+E 103 2 0 OnWorldMenuOption
+E 110 1 0 OnPortalPassed
+E 111 1 0 OnPassedThroughPortal
+E 112 1 0 OnPortalEntering
+E 113 1 0 OnPortalPulledBack
+E 120 1 0 OnAchievementUnlocked
+E 121 0 0 OnAchievementsLoaded

@@ -50,6 +50,15 @@ namespace ParelVR.AvatarSDK
 
         public Transform Root => rootTransform != null ? rootTransform : transform;
 
+        public bool TryWorldShape(out Vector3 a, out Vector3 b, out Vector3 normal, out float radius)
+        {
+            a = WorldA;
+            b = WorldB;
+            normal = WorldNormal;
+            radius = WorldRadius;
+            return IsValid;
+        }
+
         /// <summary>The avatar root this collider belongs to (null for world colliders).</summary>
         public Transform OwnerRoot
         {

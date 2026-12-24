@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// VRChat's Animator Tracking Control: switches body parts between full tracking (your headset,
+    /// Animator Tracking Control: switches body parts between full tracking (your headset,
     /// controllers and trackers drive them) and animation (the playable layers drive them) -- used by
     /// emotes, sitting poses, custom hand poses and face animations.
     /// </summary>

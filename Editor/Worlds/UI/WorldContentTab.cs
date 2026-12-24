@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using ParelVR.SDK.Backend;
+using ParelVR.SDK.Core;
 using ParelVR.SDK.Core.ControlPanel;
 using ParelVR.SDK.Core.Settings;
 using ParelVR.SDK.Core.Util;
@@ -220,11 +221,20 @@ namespace ParelVR.SDK.Worlds.UI
                 return;
             }
 
-            WorldSourceStore.Info source;
+            _status.text = "Checking ParelVR+...";
+            bool plus = await ProjectSourceStore.HasPlusAsync();
+            _status.text = string.Empty;
+            if (!plus)
+            {
+                EditorUtility.DisplayDialog("Import World", ProjectSourceStore.NeedsPlusMessage, "OK");
+                return;
+            }
+
+            ProjectSourceStore.Info source;
             try
             {
                 _status.text = "Looking for the saved project of \"" + world.name + "\"...";
-                source = await WorldSourceStore.FetchLatestAsync(world.id, text => _status.text = text);
+                source = await ProjectSourceStore.FetchLatestAsync(world.id, text => _status.text = text);
             }
             catch (Exception ex)
             {
@@ -250,7 +260,7 @@ namespace ParelVR.SDK.Worlds.UI
             string saved = DateTime.TryParse(source.savedAt, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime when)
                 ? when.ToLocalTime().ToString("d MMM yyyy, HH:mm", CultureInfo.CurrentCulture)
                 : "an unknown date";
-            bool hasAssets = WorldSourceStore.HasAssets();
+            bool hasAssets = ProjectSourceStore.HasAssets();
             string message = "Import \"" + world.name + "\" (project saved " + saved + ")?\n\n" +
                              "This replaces what is in this Unity project:\n" +
                              "  \u2022 the open scene is closed\n" +
@@ -264,7 +274,7 @@ namespace ParelVR.SDK.Worlds.UI
 
             try
             {
-                string backup = WorldSourceStore.Import(source);
+                string backup = ProjectSourceStore.Import(source);
                 Debug.Log("[ParelVR SDK] Importing \"" + world.name + "\"." + (backup != null ? " The previous Assets folder was backed up to " + backup : string.Empty));
             }
             catch (Exception ex)

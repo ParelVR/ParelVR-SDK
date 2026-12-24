@@ -9,7 +9,7 @@ namespace ParelVR.AvatarSDK
     /// The one list of components an uploaded avatar may contain -- the SDK refuses to build an
     /// avatar that carries anything else, and the game strips anything else again when it loads a
     /// bundle (never trust a bundle just because the official SDK is supposed to have built it).
-    /// Same idea as VRChat's avatar component whitelist: rendering, animation, physics, constraints,
+    /// An avatar component allow list: rendering, animation, physics, constraints,
     /// particles, audio, plus ParelVR's own avatar components and UniVRM's runtime components
     /// (spring bones, expressions) so VRM-based avatars keep working.
     /// </summary>

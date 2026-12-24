@@ -10,7 +10,7 @@ using UnityEngine;
 namespace ParelVR.SDK.Avatars.Validation
 {
     /// <summary>
-    /// Everything the Builder checks before an avatar can be built -- the ParelVR take on the VRChat
+    /// Everything the Builder checks before an avatar can be built -- the ParelVR take on the usual avatar
     /// SDK's validation list. Errors block the build; warnings and info are shown next to it, many
     /// with an Auto Fix.
     /// </summary>

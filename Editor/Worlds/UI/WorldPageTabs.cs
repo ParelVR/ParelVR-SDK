@@ -121,6 +121,31 @@ namespace ParelVR.SDK.Worlds.UI
             return new Button(onClick) { text = text, style = { marginLeft = 4 } };
         }
 
+        /// <summary>A picture: drag one in, choose a PNG / JPG file, or snap what the Scene view shows.</summary>
+        protected VisualElement Picture(string label, Texture2D value, Action<Texture2D> set, string fileName)
+        {
+            var box = new VisualElement { style = { marginBottom = 4 } };
+            var field = new ObjectField(label) { objectType = typeof(Texture2D), allowSceneObjects = false, value = value };
+            field.RegisterValueChangedCallback(evt => Change(() => set(evt.newValue as Texture2D)));
+            box.Add(field);
+
+            VisualElement buttons = Row();
+            buttons.style.justifyContent = Justify.FlexEnd;
+            buttons.Add(Small("Choose file…", () =>
+            {
+                Texture2D picked = WorldPageImages.Choose(fileName);
+                if (picked != null) Change(() => set(picked), true);
+            }));
+            buttons.Add(Small("Snap Scene view", () =>
+            {
+                Texture2D snapped = WorldPageImages.Snap(fileName);
+                if (snapped != null) Change(() => set(snapped), true);
+            }));
+            if (value != null) buttons.Add(Small("Clear", () => Change(() => set(null), true)));
+            box.Add(buttons);
+            return box;
+        }
+
         protected static string NewId(string prefix)
         {
             return prefix + "_" + Guid.NewGuid().ToString("N").Substring(0, 8);
@@ -428,18 +453,12 @@ namespace ParelVR.SDK.Worlds.UI
                 card.Add(Text("Store name", money.storeName, v => money.storeName = v));
                 card.Add(Text("Tagline", money.storeTagline, v => money.storeTagline = v));
 
-                card.Add(new Label("Theme") { style = { unityFontStyleAndWeight = FontStyle.Bold, marginTop = 8 } });
+                card.Add(new Label("Look") { style = { unityFontStyleAndWeight = FontStyle.Bold, marginTop = 8 } });
                 ParelWorldShopTheme theme = Descriptor.shopTheme;
-                card.Add(Colour("Highlight", theme.highlight, v => theme.highlight = v));
-                card.Add(Colour("Background colour", theme.background, v => theme.background = v));
-                var image = new ObjectField("Background image") { objectType = typeof(Texture2D), allowSceneObjects = false, value = theme.backgroundImage };
-                image.RegisterValueChangedCallback(evt => Change(() => theme.backgroundImage = evt.newValue as Texture2D));
-                card.Add(image);
-                card.Add(Note("Optional. When an image is set it is shown instead of the background colour."));
-                card.Add(Colour("Header text", theme.headerText, v => theme.headerText = v));
-                card.Add(Colour("Sub text", theme.subText, v => theme.subText = v));
-                card.Add(Colour("Text", theme.text, v => theme.text = v));
-                card.Add(Colour("Card colour", theme.card, v => theme.card = v));
+                card.Add(Picture("Banner picture", theme.backgroundImage, v => theme.backgroundImage = v, "store-banner"));
+                card.Add(Note("Optional. Shown behind the store's name at the top of the Shop. Without one, the world's picture is used."));
+                card.Add(Colour("Buy button colour", theme.highlight, v => theme.highlight = v));
+                card.Add(Note("The rest of the Shop follows each player's menu theme."));
 
                 card.Add(new Label("Products") { style = { unityFontStyleAndWeight = FontStyle.Bold, marginTop = 8 } });
                 foreach (ParelWorldStoreProduct product in money.products.ToArray())
@@ -451,9 +470,7 @@ namespace ParelVR.SDK.Worlds.UI
                     item.Add(head);
                     item.Add(Text("Description", product.description, v => product.description = v, true));
                     item.Add(Price("Price (" + money.currency + ")", product.price, v => product.price = v));
-                    var picture = new ObjectField("Picture") { objectType = typeof(Texture2D), allowSceneObjects = false, value = product.image };
-                    picture.RegisterValueChangedCallback(evt => Change(() => product.image = evt.newValue as Texture2D));
-                    item.Add(picture);
+                    item.Add(Picture("Picture", product.image, v => product.image = v, "item-" + product.id));
                     card.Add(item);
                 }
 
@@ -481,6 +498,7 @@ namespace ParelVR.SDK.Worlds.UI
                 card.Add(Text("Description", tier.description, v => tier.description = v, true));
                 card.Add(Price("Price per month (" + money.currency + ")", tier.pricePerMonth, v => tier.pricePerMonth = v));
                 card.Add(Text("Perks (one per line)", tier.perks, v => tier.perks = v, true));
+                card.Add(Picture("Picture", tier.image, v => tier.image = v, "tier-" + tier.id));
                 root.Add(card);
             }
 
@@ -511,6 +529,7 @@ namespace ParelVR.SDK.Worlds.UI
                 var consumable = new Toggle("Can be bought again (consumable)") { value = product.consumable };
                 consumable.RegisterValueChangedCallback(evt => Change(() => product.consumable = evt.newValue));
                 card.Add(consumable);
+                card.Add(Picture("Picture", product.image, v => product.image = v, "product-" + product.id));
                 root.Add(card);
             }
 

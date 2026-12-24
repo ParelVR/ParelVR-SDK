@@ -5,7 +5,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// One page of the avatar's Expressions Menu, laid out exactly like VRChat's: up to 8 controls,
+    /// One page of the avatar's Expressions Menu, laid out the familiar way: up to 8 controls,
     /// each a Button, Toggle, Sub Menu, Two Axis Puppet, Four Axis Puppet or Radial Puppet, bound to
     /// parameters from the avatar's <see cref="ParelExpressionParameters"/>. In game it becomes the
     /// radial menu's Expressions page.
@@ -25,7 +25,7 @@ namespace ParelVR.AvatarSDK
             RadialPuppet = 203,
         }
 
-        /// <summary>Control style slot (kept for VRChat parity; every style currently draws the same).</summary>
+        /// <summary>Control style slot (kept for format compatibility; every style currently draws the same).</summary>
         public enum Style
         {
             Style1 = 0,

@@ -81,7 +81,7 @@ namespace ParelVR.SDK.Worlds.AudioRooms
 
         private static string Bake(Scene scene)
         {
-            List<ParelRaycastAudio> owners = InScene<ParelRaycastAudio>(scene).FindAll(o => o.hearing == ParelRaycastAudio.Hearing.Rooms);
+            List<ParelRaycastAudio> owners = Owners(scene);
             ParelAudioRoomsBake holder = InScene<ParelAudioRoomsBake>(scene).Find(_ => true);
             if (owners.Count == 0)
             {
@@ -109,6 +109,24 @@ namespace ParelVR.SDK.Worlds.AudioRooms
                 if (chosen == null) Object.DestroyImmediate(settings);
             }
         }
+
+        /// <summary>
+        /// Points the scene's found rooms at the Rooms Settings its components use now, so a new or swapped settings
+        /// asset hears by its own Hearing While Playing values without finding the rooms again.
+        /// </summary>
+        internal static void LinkSettings(Scene scene)
+        {
+            ParelAudioRoomsBake holder = InScene<ParelAudioRoomsBake>(scene).Find(_ => true);
+            if (holder == null) return;
+            ParelAudioRoomsSettings chosen = Settings(Owners(scene), out _);
+            if (holder.settings == chosen) return;
+            Undo.RecordObject(holder, "Use 3D Audio Rooms Settings");
+            holder.settings = chosen;
+            EditorUtility.SetDirty(holder);
+        }
+
+        private static List<ParelRaycastAudio> Owners(Scene scene) =>
+            InScene<ParelRaycastAudio>(scene).FindAll(o => o.hearing == ParelRaycastAudio.Hearing.Rooms);
 
         /// <summary>The Rooms Settings the components point at; with several different ones, the first and a note.</summary>
         private static ParelAudioRoomsSettings Settings(List<ParelRaycastAudio> owners, out string clash)

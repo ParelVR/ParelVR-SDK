@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// Holds the content's Blueprint ID -- the counterpart of VRChat's Pipeline Manager. Added next to
+    /// Holds the content's Blueprint ID -- the familiar Pipeline Manager. Added next to
     /// the Avatar Descriptor automatically. The first Build &amp; Publish assigns the ID; every publish
     /// after that updates the same avatar. Detach clears it so the next publish creates a new one.
     /// </summary>

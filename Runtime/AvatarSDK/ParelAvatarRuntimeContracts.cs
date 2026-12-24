@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace ParelVR.AvatarSDK
 {
-    /// <summary>VRChat's playable layers, plus its special Sitting / T-Pose / IK-Pose layers.</summary>
+    /// <summary>The playable layers, plus the special Sitting / T-Pose / IK-Pose layers.</summary>
     public enum ParelAvatarLayer
     {
         Base = 0,
@@ -26,7 +26,7 @@ namespace ParelVR.AvatarSDK
         Additive = 3,
     }
 
-    /// <summary>The avatar's built-in contact colliders (VRChat's descriptor colliders).</summary>
+    /// <summary>The avatar's built-in contact colliders (the descriptor colliders).</summary>
     public enum ParelAvatarColliderSlot
     {
         Head = 0,
@@ -45,7 +45,7 @@ namespace ParelVR.AvatarSDK
         FingerLittleR = 13,
     }
 
-    /// <summary>Who may collide with / grab / pose a Motion Bone (VRChat's True / False / Other).</summary>
+    /// <summary>Who may collide with / grab / pose a Motion Bone (True / False / Other).</summary>
     public enum ParelDynamicsPermission
     {
         Nobody = 0,
@@ -126,7 +126,7 @@ namespace ParelVR.AvatarSDK
     }
 
     /// <summary>
-    /// The built-in parameters ParelVR feeds to every playable layer, under VRChat's names. Declare
+    /// The built-in parameters ParelVR feeds to every playable layer, under the standard names. Declare
     /// one in a controller (same name and type) to use it; don't add them to Expression Parameters.
     /// </summary>
     public static class ParelAvatarBuiltinParameters

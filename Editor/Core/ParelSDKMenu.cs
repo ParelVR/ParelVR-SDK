@@ -10,7 +10,7 @@ using PackageInfo = UnityEditor.PackageManager.PackageInfo;
 
 namespace ParelVR.SDK.Core
 {
-    /// <summary>Top-level "ParelVR SDK" menu bar entry, laid out like the VRChat SDK's menu.</summary>
+    /// <summary>Top-level "ParelVR SDK" menu bar entry.</summary>
     internal static class ParelSDKMenu
     {
         private const string TestAvatarFolderName = "SDKTestAvatars";

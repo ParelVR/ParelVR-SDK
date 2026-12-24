@@ -5,9 +5,9 @@ using UnityEngine;
 namespace ParelVR.AvatarSDK
 {
     /// <summary>
-    /// VRChat's Avatar Parameter Driver: when its state is entered, sets / adds to / randomizes /
+    /// Avatar Parameter Driver: when its state is entered, sets / adds to / randomizes /
     /// copies avatar parameters. By default it runs only for the avatar's wearer (Local Only) and the
-    /// results reach everyone else through parameter sync, exactly like VRChat.
+    /// results reach everyone else through parameter sync.
     /// </summary>
     public sealed class ParelAvatarParameterDriver : StateMachineBehaviour
     {

@@ -20,6 +20,13 @@ namespace ParelVR.WorldSDK
         [SerializeField] private Color gizmoColor = new Color(0.25f, 0.82f, 0.71f, 0.92f);
 
         public override Vector2 Size => size;
+        public override bool ShowsDoorway => showDoorway;
+
+        /// <summary>Somebody or something just came out here from <paramref name="way"/> (the game's window says so).</summary>
+        public void ArrivedFrom(ParelVRLocalPortalIn way)
+        {
+            if (way != null && way.Exit == this) cameFrom = way;
+        }
 
         private readonly List<ParelVRLocalPortalIn> leadingHere = new List<ParelVRLocalPortalIn>();
         private ParelVRLocalPortalIn cameFrom;
@@ -81,7 +88,7 @@ namespace ParelVR.WorldSDK
         protected override void ShowArrival(ParelVRLocalPortalEnd from)
         {
             if (from is ParelVRLocalPortalIn way) cameFrom = way;
-            if (!showDoorway || !MakeDoorway()) return;
+            if (!showDoorway || Seamless || !MakeDoorway()) return;
             doorway.SetActive(true);
             hideAt = Time.unscaledTime + 1.6f;
         }
@@ -100,6 +107,13 @@ namespace ParelVR.WorldSDK
 
         private void Update()
         {
+            // The game's window is the doorway (see ParelVRPortalHooks.CreateLocalPortal).
+            if (Seamless)
+            {
+                if (doorway != null && doorway.activeSelf) doorway.SetActive(false);
+                return;
+            }
+
             // Two-way: the doorway stays, a way in like the In's (the game opens it as the player comes near).
             if (showDoorway && WayBack != null)
             {

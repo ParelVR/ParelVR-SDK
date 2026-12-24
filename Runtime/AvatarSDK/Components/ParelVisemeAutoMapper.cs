@@ -7,12 +7,12 @@ namespace ParelVR.AvatarSDK
     /// <summary>
     /// Finds lip-sync and blink blend shapes by name. Used by the SDK's "Auto Detect" and by the
     /// game when an avatar's lip sync is left on Default. Understands the common naming schemes:
-    /// VRChat (vrc.v_aa), Oculus / Ready Player Me (viseme_aa), VRoid (Fcl_MTH_A), plain A/I/U/E/O,
+    /// Prefixed SDK names (v_aa), Oculus / Ready Player Me (viseme_aa), VRoid (Fcl_MTH_A), plain A/I/U/E/O,
     /// and MMD (あ い う え お).
     /// </summary>
     public static class ParelVisemeAutoMapper
     {
-        /// <summary>The 15 Oculus visemes, in the order VRChat's descriptor and Basis both use.</summary>
+        /// <summary>The 15 Oculus visemes, in the order avatar descriptors and Basis both use.</summary>
         public static readonly string[] VisemeNames =
         {
             "sil", "PP", "FF", "TH", "DD", "kk", "CH", "SS", "nn", "RR", "aa", "E", "ih", "oh", "ou",

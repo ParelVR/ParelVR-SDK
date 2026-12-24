@@ -10,7 +10,9 @@ namespace ParelVR.WorldSDK
     /// <see cref="Surface"/> (any mesh: a quad, a crack, a circle) shows the place its <see cref="LinkedPortal"/> is,
     /// live, as a window into it. Players, thrown props and anything held go through it into that place, keeping
     /// their speed turned the way the two portals face (drop a ball into one floor portal and it flies up out of the
-    /// other). Whatever is half-way through, a held prop or a hand, is seen coming out of the other end.
+    /// other). Whatever is half-way through, a held prop or a hand, is seen coming out of the other end. Linked to a
+    /// portal of another size, it shows that side bigger or smaller, and what goes through comes out as big as it was
+    /// seen (see Scale Travellers).
     /// The portal's plane is this object's own: its blue line points out of the front, the side it is seen and
     /// entered from. The frame, sparks and sounds around it are the world's own: put anything you like there.
     /// </summary>
@@ -44,6 +46,11 @@ namespace ParelVR.WorldSDK
         [SerializeField] private bool keepMomentum = true;
         [Tooltip("The wall, floor or ceiling this portal is on: whatever goes into the opening passes through these instead of hitting them.")]
         [SerializeField] private Collider[] passThrough = Array.Empty<Collider>();
+        [Tooltip("When the linked portal is a different size, players and props come out bigger or smaller by the same amount, as big as the view showed them: go into a small portal and out of one four times bigger, and you are four times bigger. Off: they keep their own size.")]
+        [SerializeField] private bool scaleTravellers = true;
+        [Tooltip("How much a player's walking, running, flying, jumping, falling and step height follow the size this portal gives them. 1: they move as they always do at any size (a giant strides, a tiny player scurries). 0: the same speeds and heights in metres at any size.")]
+        [Range(0f, 1f)]
+        [SerializeField] private float movementFollowsSize = 1f;
 
         [Header("View")]
         [Tooltip("The live view is drawn while the viewer is within this many metres.")]
@@ -88,6 +95,8 @@ namespace ParelVR.WorldSDK
         public bool ObjectsPass { get => objectsPass; set => objectsPass = value; }
         public bool KeepMomentum { get => keepMomentum; set => keepMomentum = value; }
         public Collider[] PassThrough { get => passThrough; set => passThrough = value ?? Array.Empty<Collider>(); }
+        public bool ScaleTravellers { get => scaleTravellers; set => scaleTravellers = value; }
+        public float MovementFollowsSize { get => movementFollowsSize; set => movementFollowsSize = Mathf.Clamp01(value); }
         public float DrawWithin { get => drawWithin; set => drawWithin = Mathf.Max(1f, value); }
         public float Sharpness { get => sharpness; set => sharpness = Mathf.Clamp(value, 0.25f, 1f); }
         public Color NestedColor { get => nestedColor; set => nestedColor = value; }
@@ -105,6 +114,17 @@ namespace ParelVR.WorldSDK
             {
                 if (shapeRect.width <= 0f) BakeAtRuntime();
                 return shapeRect;
+            }
+        }
+
+        /// <summary>The opening's triangles on the portal's plane (its own space, metres, three points each); empty when
+        /// only <see cref="ShapeRect"/> is known.</summary>
+        public IReadOnlyList<Vector2> ShapeTriangles
+        {
+            get
+            {
+                if (shapeRect.width <= 0f) BakeAtRuntime();
+                return shapeTris;
             }
         }
 

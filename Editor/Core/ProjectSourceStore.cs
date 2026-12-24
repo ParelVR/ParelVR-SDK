@@ -10,18 +10,20 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Networking;
 
-namespace ParelVR.SDK.Worlds
+namespace ParelVR.SDK.Core
 {
     /// <summary>
-    /// The project behind a published world. What ParelVR hosts for a world is a built bundle, which cannot be
-    /// turned back into an editable project, so every publish also saves the project itself (everything under
-    /// Assets, as a .unitypackage). Import World brings the latest saved project back into an empty project.
+    /// The project behind a published world or avatar. What ParelVR hosts is a built bundle, which cannot be turned
+    /// back into an editable project, so every publish also saves the project itself as a .unitypackage: a world's
+    /// whole Assets folder, an avatar's scene with everything it uses. Import brings the latest one back.
     ///
-    /// The package is always kept on this computer. When the server offers the world-source routes it is also
-    /// uploaded there, which is what makes a world importable on another computer.
+    /// The package is always kept on this computer and uploaded to the server, which is what makes it importable
+    /// on another computer. Saving and uploading are for everyone; importing needs ParelVR+ (owner, 2026-12-14),
+    /// which the server checks on download and the tabs check before importing the copy on this computer.
+    /// Ids carry their kind (wrld_ / avtr_), which picks the server's routes.
     /// </summary>
     [InitializeOnLoad]
-    public static class WorldSourceStore
+    public static class ProjectSourceStore
     {
         [Serializable]
         public sealed class Info
@@ -42,8 +44,30 @@ namespace ParelVR.SDK.Worlds
 
         private static string ProjectRoot => Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
 
+        // Still "WorldSources", where copies saved before avatars had projects already are.
         private static string Folder(string worldId) =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ParelVR SDK", "WorldSources", Clean(worldId));
+
+        private static string ApiRoot(string id) =>
+            (id != null && id.StartsWith("avtr_", StringComparison.Ordinal) ? "/api/parelvr/avatars/" : "/api/parelvr/worlds/") + id + "/source";
+
+        [Serializable]
+        private sealed class PlusAnswer { public bool success; public bool active; }
+
+        /// <summary>Whether the signed-in creator has ParelVR+ (false when it can't be asked).</summary>
+        public static async Task<bool> HasPlusAsync(CancellationToken ct = default)
+        {
+            try
+            {
+                PlusAnswer answer = await ParelApiClient.GetJsonAsync<PlusAnswer>("/api/parelvr/plus", ct);
+                return answer != null && answer.active;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception) { return false; }
+        }
+
+        public const string NeedsPlusMessage =
+            "Reimporting a project needs ParelVR+.\n\nYour project is still saved with every publish, so it is there whenever you get ParelVR+.";
 
         public static string PackagePath(string worldId) => Path.Combine(Folder(worldId), "source.unitypackage");
         private static string InfoPath(string worldId) => Path.Combine(Folder(worldId), "source.json");
@@ -54,14 +78,14 @@ namespace ParelVR.SDK.Worlds
             return string.IsNullOrEmpty(name) ? "world" : name;
         }
 
-        static WorldSourceStore()
+        static ProjectSourceStore()
         {
             AssetDatabase.importPackageCompleted += _ => EditorApplication.delayCall += FinishImport;
             AssetDatabase.importPackageFailed += (_, error) =>
             {
                 if (string.IsNullOrEmpty(SessionState.GetString(PendingPackageKey, string.Empty))) return;
                 ClearPending();
-                EditorUtility.DisplayDialog("Import World", "The saved project could not be imported: " + error, "OK");
+                EditorUtility.DisplayDialog("Import Project", "The saved project could not be imported: " + error, "OK");
             };
             AssetDatabase.importPackageCancelled += _ => ClearPending();
             // Deleting and importing scripts reloads the editor's code; carry on from where that left off.
@@ -85,14 +109,18 @@ namespace ParelVR.SDK.Worlds
             }
         }
 
-        /// <summary>Saves everything under Assets as the latest project of a world. Called after a publish.</summary>
-        public static Info Save(string worldId, string worldName, string scenePath)
+        /// <summary>
+        /// Saves the latest project of a world or avatar. Called after a publish. Without <paramref name="only"/>
+        /// everything under Assets is saved (worlds); with it, those assets and everything they use (avatars).
+        /// </summary>
+        public static Info Save(string worldId, string worldName, string scenePath, string[] only = null)
         {
             if (!HasAssets()) return null;
             Directory.CreateDirectory(Folder(worldId));
             string package = PackagePath(worldId);
             string writing = package + ".writing";
-            AssetDatabase.ExportPackage("Assets", writing, ExportPackageOptions.Recurse);
+            if (only == null) AssetDatabase.ExportPackage("Assets", writing, ExportPackageOptions.Recurse);
+            else AssetDatabase.ExportPackage(only, writing, ExportPackageOptions.Recurse | ExportPackageOptions.IncludeDependencies);
             if (!File.Exists(writing)) return null;
             if (File.Exists(package)) File.Delete(package);
             File.Move(writing, package);
@@ -118,7 +146,7 @@ namespace ParelVR.SDK.Worlds
             if (info == null || info.size > UploadLimitBytes) return false;
             if (await ServerInfoAsync(info.worldId, ct) == null) return false;
             byte[] bytes = File.ReadAllBytes(PackagePath(info.worldId));
-            string root = "/api/parelvr/worlds/" + info.worldId + "/source";
+            string root = ApiRoot(info.worldId);
             string query = "scene=" + Uri.EscapeDataString(info.scenePath ?? string.Empty) +
                            "&savedAt=" + Uri.EscapeDataString(info.savedAt) + "&unity=" + Uri.EscapeDataString(info.unityVersion ?? string.Empty);
             // The proxy in front of the API refuses large bodies, so a big project goes up in parts.
@@ -133,7 +161,7 @@ namespace ParelVR.SDK.Worlds
         {
             try
             {
-                Info info = await ParelApiClient.GetJsonAsync<Info>("/api/parelvr/worlds/" + worldId + "/source/info", ct);
+                Info info = await ParelApiClient.GetJsonAsync<Info>(ApiRoot(worldId) + "/info", ct);
                 return info != null && info.success ? info : null;
             }
             catch (OperationCanceledException) { throw; }
@@ -160,7 +188,7 @@ namespace ParelVR.SDK.Worlds
             status?.Invoke("Downloading the saved project...");
             Directory.CreateDirectory(Folder(worldId));
             string downloading = PackagePath(worldId) + ".downloading";
-            using (var request = new UnityWebRequest(ParelApiClient.BaseUrl + "/api/parelvr/worlds/" + worldId + "/source", "GET"))
+            using (var request = new UnityWebRequest(ParelApiClient.BaseUrl + ApiRoot(worldId), "GET"))
             {
                 request.downloadHandler = new DownloadHandlerFile(downloading) { removeFileOnAbort = true };
                 if (!string.IsNullOrEmpty(ParelSession.UserId)) request.SetRequestHeader("X-ParelVR-Id", ParelSession.UserId);
@@ -175,6 +203,7 @@ namespace ParelVR.SDK.Worlds
                 if (request.result != UnityWebRequest.Result.Success)
                 {
                     if (File.Exists(downloading)) File.Delete(downloading);
+                    if (request.responseCode == 403) throw new Exception(NeedsPlusMessage);
                     if (local != null) return local; // the copy on this computer is older, but it is something
                     throw new Exception("The saved project could not be downloaded: " + request.error);
                 }
@@ -196,14 +225,22 @@ namespace ParelVR.SDK.Worlds
             Directory.EnumerateFileSystemEntries(Application.dataPath).Any(entry => !entry.EndsWith(".meta", StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
-        /// Replaces this project's content with a world's saved project: backs up what is under Assets, closes the
-        /// open scene, deletes everything under Assets and imports the package. Ask the user first; nothing here does.
+        /// Brings a saved project in. A world's replaces this project's content: what is under Assets is backed up,
+        /// the open scene closed, Assets emptied and the package imported. An avatar's is added to what is there
+        /// (<paramref name="replaceAssets"/> false). Ask the user first; nothing here does.
         /// Returns where the backup was written (null when there was nothing to back up).
         /// </summary>
-        public static string Import(Info info)
+        public static string Import(Info info, bool replaceAssets = true)
         {
             string package = PackagePath(info.worldId);
             if (!File.Exists(package)) throw new FileNotFoundException("The saved project is missing.", package);
+            if (!replaceAssets)
+            {
+                SessionState.SetString(PendingPackageKey, package);
+                SessionState.SetString(PendingSceneKey, info.scenePath ?? string.Empty);
+                AssetDatabase.ImportPackage(package, false);
+                return null;
+            }
 
             // 1. Everything about to be deleted is kept as a package outside Assets.
             string backup = null;
@@ -267,7 +304,7 @@ namespace ParelVR.SDK.Worlds
             string scene = FindScene();
             ClearPending();
             if (scene != null) EditorSceneManager.OpenScene(scene, OpenSceneMode.Single);
-            Debug.Log("[ParelVR SDK] The world's project was imported" + (scene != null ? " and " + scene + " was opened." : "."));
+            Debug.Log("[ParelVR SDK] The saved project was imported" + (scene != null ? " and " + scene + " was opened." : "."));
         }
 
         /// <summary>The scene the world was published from, or the project's first scene when that is not known.</summary>

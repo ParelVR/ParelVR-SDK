@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using ParelVR.SDK.Backend;
 using ParelVR.SDK.Build;
 using ParelVR.SDK.Build.Quest;
+using ParelVR.SDK.Core;
 using ParelVR.SDK.Core.ControlPanel;
 using ParelVR.SDK.Core.Settings;
 using ParelVR.SDK.Core.Auth;
@@ -68,6 +69,7 @@ namespace ParelVR.SDK.Worlds.UI
         private VisualElement _buildSection;
         private readonly WorldCreditsTab _creditsSection = new WorldCreditsTab();
         private readonly WorldMonetizationTab _monetizationSection = new WorldMonetizationTab();
+        private readonly WorldMediaTab _mediaSection = new WorldMediaTab();
 
         private VisualElement _progressContainer;
         private Label _progressStatus;
@@ -157,6 +159,8 @@ namespace ParelVR.SDK.Worlds.UI
             if (creditsHost != null) _creditsSection.BuildUI(creditsHost);
             VisualElement monetizationHost = tree.Q<VisualElement>("monetization-host");
             if (monetizationHost != null) _monetizationSection.BuildUI(monetizationHost);
+            VisualElement mediaHost = tree.Q<VisualElement>("media-host");
+            if (mediaHost != null) _mediaSection.BuildUI(mediaHost);
 
             // Wire events
             _btnSetupScene.clicked += SetupScene;
@@ -309,6 +313,7 @@ namespace ParelVR.SDK.Worlds.UI
                 {
                     _creditsSection.OnShown();
                     _monetizationSection.OnShown();
+                    _mediaSection.OnShown();
                 }
 
                 if (string.IsNullOrEmpty(_currentDescriptor.blueprintId))
@@ -970,11 +975,11 @@ namespace ParelVR.SDK.Worlds.UI
                 _progressStatus.text = "Saving the project for Import World...";
                 try
                 {
-                    WorldSourceStore.Info source = WorldSourceStore.Save(blueprintId, worldRecord.name, _currentDescriptor.gameObject.scene.path);
+                    ProjectSourceStore.Info source = ProjectSourceStore.Save(blueprintId, worldRecord.name, _currentDescriptor.gameObject.scene.path);
                     if (source != null)
                     {
                         _progressStatus.text = "Uploading the project...";
-                        await WorldSourceStore.UploadAsync(source, _uploadCts.Token);
+                        await ProjectSourceStore.UploadAsync(source, _uploadCts.Token);
                     }
                 }
                 catch (OperationCanceledException) { throw; }

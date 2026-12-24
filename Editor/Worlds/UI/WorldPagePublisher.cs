@@ -23,8 +23,9 @@ namespace ParelVR.SDK.Worlds.UI
         [Serializable] private class RoleDto { public string title; public List<PersonDto> people = new List<PersonDto>(); }
         [Serializable] private class ThemeDto { public string highlight, background, headerText, subText, text, card; public bool hasBackgroundImage; }
         [Serializable] private class ItemDto { public string id, name, description, price; public bool hasImage; }
-        [Serializable] private class TierDto { public string id, name, description, pricePerMonth; public List<string> perks = new List<string>(); }
-        [Serializable] private class ProductDto { public string id, name, description, price; public bool consumable; }
+        [Serializable] private class TierDto { public string id, name, description, pricePerMonth; public bool hasImage; public List<string> perks = new List<string>(); }
+        [Serializable] private class ProductDto { public string id, name, description, price; public bool consumable, hasImage; }
+        [Serializable] private class MediaDto { public int images; public bool hasTrailer; }
 
         [Serializable]
         private class StoreDto
@@ -72,6 +73,7 @@ namespace ParelVR.SDK.Worlds.UI
             public List<RoleDto> credits = new List<RoleDto>();
             public ThemeDto theme;
             public StoreDto store;
+            public MediaDto media;
         }
 
         /// <summary>Throws with a readable reason when something in the page cannot be published.</summary>
@@ -134,7 +136,7 @@ namespace ParelVR.SDK.Worlds.UI
             foreach (ParelWorldSubscriptionTier tier in money.tiers)
             {
                 RequireId(ids, tier.id, tier.name);
-                var dto = new TierDto { id = tier.id, name = tier.name, description = tier.description, pricePerMonth = Money(tier.pricePerMonth) };
+                var dto = new TierDto { id = tier.id, name = tier.name, description = tier.description, pricePerMonth = Money(tier.pricePerMonth), hasImage = tier.image != null };
                 foreach (string perk in (tier.perks ?? string.Empty).Split('\n'))
                 {
                     if (!string.IsNullOrWhiteSpace(perk)) dto.perks.Add(perk.Trim());
@@ -146,10 +148,12 @@ namespace ParelVR.SDK.Worlds.UI
             foreach (ParelWorldInGameProduct product in money.inGameProducts)
             {
                 RequireId(ids, product.id, product.name);
-                store.products.Add(new ProductDto { id = product.id, name = product.name, description = product.description, price = Money(product.price), consumable = product.consumable });
+                store.products.Add(new ProductDto { id = product.id, name = product.name, description = product.description, price = Money(product.price), consumable = product.consumable, hasImage = product.image != null });
             }
 
             page.store = store;
+            ParelWorldMedia media = descriptor.media ?? new ParelWorldMedia();
+            page.media = new MediaDto { images = Pictures(media).Count, hasTrailer = media.trailer != null && WorldMediaTab.TrailerProblem(media.trailer) == null };
             return JsonUtility.ToJson(page);
         }
 
@@ -157,6 +161,7 @@ namespace ParelVR.SDK.Worlds.UI
         {
             await SavePageAsync(descriptor, worldId, ct);
 
+            await UploadMedia(descriptor.media, worldId, ct);
             await UploadImage(worldId, "shop-background", descriptor.shopTheme.backgroundImage, ct);
             if (descriptor.monetization.storeEnabled)
             {
@@ -165,6 +170,54 @@ namespace ParelVR.SDK.Worlds.UI
                     await UploadImage(worldId, "store/items/" + item.id + "/image", item.image, ct);
                 }
             }
+
+            // Tier and in-game product pictures use the same picture route, by id. A server that does not take
+            // them yet only costs the picture, never the publish.
+            foreach (ParelWorldSubscriptionTier tier in descriptor.monetization.tiers)
+                await UploadOptionalImage(worldId, tier.id, tier.image, ct);
+            foreach (ParelWorldInGameProduct product in descriptor.monetization.inGameProducts)
+                await UploadOptionalImage(worldId, product.id, product.image, ct);
+        }
+
+        /// <summary>The gallery pictures that can be sent, in order (the server numbers them 0, 1, 2...).</summary>
+        private static List<Texture2D> Pictures(ParelWorldMedia media)
+        {
+            var list = new List<Texture2D>();
+            foreach (Texture2D picture in media.pictures)
+            {
+                if (picture == null || list.Count >= WorldMediaTab.MaxPictures) continue;
+                string extension = Path.GetExtension(AssetDatabase.GetAssetPath(picture)).ToLowerInvariant();
+                if (extension == ".png" || extension == ".jpg" || extension == ".jpeg") list.Add(picture);
+            }
+            return list;
+        }
+
+        /// <summary>A failed trailer or picture costs only that file, never the publish.</summary>
+        private static async Task UploadMedia(ParelWorldMedia media, string worldId, CancellationToken ct)
+        {
+            if (media == null) return;
+            List<Texture2D> pictures = Pictures(media);
+            for (int i = 0; i < pictures.Count; i++)
+                await UploadOptionalImage(worldId, "media/images/" + i, pictures[i], ct, "Gallery picture " + (i + 1));
+
+            if (media.trailer == null || WorldMediaTab.TrailerProblem(media.trailer) != null) return;
+            string path = AssetDatabase.GetAssetPath(media.trailer);
+            string type = path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase) ? "video/webm" : "video/mp4";
+            try { await WorldApiClient.UploadWorldPageImageAsync(worldId, "media/trailer", File.ReadAllBytes(path), type, ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception e) { Debug.LogWarning("[ParelVR SDK] The trailer was not uploaded: " + e.Message); }
+        }
+
+        private static Task UploadOptionalImage(string worldId, string id, Texture2D image, CancellationToken ct)
+        {
+            return UploadOptionalImage(worldId, "store/items/" + id + "/image", image, ct, "The picture for \"" + id + "\"");
+        }
+
+        private static async Task UploadOptionalImage(string worldId, string slot, Texture2D image, CancellationToken ct, string what)
+        {
+            try { await UploadImage(worldId, slot, image, ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception e) { Debug.LogWarning("[ParelVR SDK] " + what + " was not uploaded: " + e.Message); }
         }
 
         /// <summary>Sends the picture's own file (PNG or JPG). Other formats are skipped with a note in the console.</summary>

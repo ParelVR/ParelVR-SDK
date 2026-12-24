@@ -32,6 +32,19 @@ namespace ParelVR.SDK.Worlds.Components
         public List<ParelWorldCreditPerson> people = new List<ParelWorldCreditPerson>();
     }
 
+    /// <summary>
+    /// The world page's trailer and gallery: the menu shows them as the strip under the world's big picture, the
+    /// trailer first (it plays once, then the strip moves on to the pictures).
+    /// </summary>
+    [Serializable]
+    public class ParelWorldMedia
+    {
+        [Tooltip("An MP4 (H.264) or WebM file, up to 95 MB. Keep it short: 30 to 90 seconds.")]
+        public UnityEngine.Video.VideoClip trailer;
+        [Tooltip("Up to 8 PNG or JPG pictures of the world, wide (16:9) works best.")]
+        public List<Texture2D> pictures = new List<Texture2D>();
+    }
+
     /// <summary>Colours of the world's Shop page in the menu.</summary>
     [Serializable]
     public class ParelWorldShopTheme
@@ -65,6 +78,8 @@ namespace ParelVR.SDK.Worlds.Components
         [Min(0f)] public float pricePerMonth;
         [Tooltip("One perk per line.")]
         public string perks = string.Empty;
+        [Tooltip("Shown on the tier's card in the Shop. PNG or JPG.")]
+        public Texture2D image;
     }
 
     /// <summary>
@@ -81,6 +96,8 @@ namespace ParelVR.SDK.Worlds.Components
         [Min(0f)] public float price;
         [Tooltip("Can be bought again after it is used up.")]
         public bool consumable;
+        [Tooltip("Shown on the product's card in the Shop. PNG or JPG.")]
+        public Texture2D image;
     }
 
     /// <summary>Everything a world sells. Prices are in <see cref="currency"/>; the backend converts them for other currencies.</summary>

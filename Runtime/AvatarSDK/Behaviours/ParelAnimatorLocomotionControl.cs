@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace ParelVR.AvatarSDK
 {
-    /// <summary>VRChat's Animator Locomotion Control: stops (or restores) the wearer's movement.</summary>
+    /// <summary>Animator Locomotion Control: stops (or restores) the wearer's movement.</summary>
     public sealed class ParelAnimatorLocomotionControl : StateMachineBehaviour
     {
         [Tooltip("True: the wearer can't walk while this state is active. False: movement comes back.")]
