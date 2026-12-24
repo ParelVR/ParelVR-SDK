@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.34.1 (2026-12-24)
+
+- **Visibility when you publish a prop or portal frame.** The Builder has a **Visibility** section above
+  **Build & Publish**. **Public** (the default) puts the item on the Market as part of publishing, free, once staff
+  approve it; republishing keeps the price set in Content Manager. **Private** keeps it off the Market for only you.
+  Before, a published item stayed off the Market until you listed it in Content Manager.
+
 ## 1.34.0 (2026-12-24)
 
 ### Market items (new)

@@ -54,7 +54,7 @@ namespace ParelVR.SDK.Items.UI
             _progress.style.marginTop = 8;
             _progress.style.display = _busy ? DisplayStyle.Flex : DisplayStyle.None;
             card.Add(_progress);
-            _status = Hint(_busy ? "Working..." : "Published items wait for staff review, then you list them (free, or for Credits with ParelVR+) in the Content Manager.");
+            _status = Hint(_busy ? "Working..." : "Staff look at every new item and build before it shows on the Market.");
             card.Add(_status);
         }
 
@@ -118,6 +118,9 @@ namespace ParelVR.SDK.Items.UI
                 byte[] bytes = File.ReadAllBytes(build.BundlePath);
                 record = await MarketApiClient.UploadBundleAsync(record.id, "windows", bytes,
                     new Progress<float>(p => SetProgress(40 + p * 30, $"Uploading the PC version ({EditorUtility.FormatBytes(bytes.Length)})... {(int)(p * 100)}%")), _cts.Token) ?? record;
+
+                SetProgress(72, draft.listed ? "Putting it on the Market..." : "Keeping it private...");
+                record = await ApplyVisibilityAsync(record, draft.listed, notes, _cts.Token);
 
                 if (quest != null) notes.Add(await FinishQuestAsync(quest, record.id, _cts.Token));
                 SetProgress(100, "Published.");
@@ -194,13 +197,32 @@ namespace ParelVR.SDK.Items.UI
             return $"Quest version built and uploaded ({EditorUtility.FormatBytes(result.bundleBytes)}).";
         }
 
+        // Republishing keeps the price set in the Content Manager. A listing the server refuses (a price without
+        // ParelVR+) leaves the upload in place and is reported, not thrown.
+        private static async Task<MarketItemRecord> ApplyVisibilityAsync(MarketItemRecord record, bool listed, List<string> notes, CancellationToken ct)
+        {
+            try
+            {
+                return await MarketApiClient.SetListingAsync(record.id, listed, record.listing?.price ?? 0, ct) ?? record;
+            }
+            catch (ParelApiException ex)
+            {
+                notes.Add("It isn't on the Market yet: " + ex.Message + " Change it in the Content Manager.");
+                return record;
+            }
+        }
+
         private void Done(MarketItemRecord record, List<string> notes)
         {
-            string review = record.review == "approved"
-                ? "It is approved: list it in the Content Manager."
-                : "Staff look at it before it can go on the Market (you get a notification). Then list it in the Content Manager.";
-            string extra = notes.Count > 0 ? "\n\n" + string.Join("\n", notes.Where(n => !string.IsNullOrEmpty(n)).Select(n => "• " + n)) : "";
-            EditorUtility.DisplayDialog("Published", "'" + record.name + "' is uploaded. " + review + extra, "OK");
+            bool listed = record.listing != null && record.listing.listed;
+            string state = !listed
+                ? "It is private, so it isn't on the Market."
+                : record.review == "approved"
+                    ? "It is on the Market."
+                    : "Staff look at it first (you get a notification), then it shows on the Market.";
+            string[] lines = notes.Where(n => !string.IsNullOrEmpty(n)).Select(n => "• " + n).ToArray();
+            string extra = lines.Length > 0 ? "\n\n" + string.Join("\n", lines) : "";
+            EditorUtility.DisplayDialog("Published", "'" + record.name + "' is uploaded. " + state + extra, "OK");
             Render();
         }
     }

@@ -94,10 +94,33 @@ namespace ParelVR.SDK.Items.UI
             card.Add(row);
         }
 
+        private static readonly List<string> VisibilityLabels = new List<string> { "Public", "Private" };
+
+        private void BuildVisibilityCard(VisualElement parent)
+        {
+            VisualElement card = Card(parent, "Visibility");
+            Draft draft = DraftFor(_current);
+            var field = new DropdownField(VisibilityLabels, draft.listed ? 0 : 1);
+            field.AddToClassList("bk-field");
+            card.Add(field);
+            Label hint = Hint(VisibilityHint(draft.listed));
+            card.Add(hint);
+            field.RegisterValueChangedCallback(evt =>
+            {
+                draft.listed = evt.newValue == VisibilityLabels[0];
+                hint.text = VisibilityHint(draft.listed);
+            });
+        }
+
+        private static string VisibilityHint(bool listed) => listed
+            ? "Anyone can find it on the Market once staff approve it. It is free; a price in Credits (ParelVR+) is set in the Content Manager."
+            : "Not on the Market. Only you can use it.";
+
         // What was typed for each item, kept while the panel redraws.
         private sealed class Draft
         {
             public string name, description = "", tags = "";
+            public bool listed = true;
         }
 
         private readonly Dictionary<GameObject, Draft> _drafts = new Dictionary<GameObject, Draft>();

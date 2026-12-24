@@ -11,9 +11,9 @@ namespace ParelVR.SDK.Items.UI
 {
     /// <summary>
     /// The Others project's Builder: pick a prop or portal frame in the open scenes (by the project's Props or
-    /// Cosmetics setting), name it, give it a picture, work through its checks, then Build &amp; Publish it to the
-    /// Market. Publishing uploads it for staff review; listing it (free, or for Credits with ParelVR+) is done in
-    /// the Content Manager once it is approved.
+    /// Cosmetics setting), name it, give it a picture, work through its checks, pick its Visibility, then Build &amp;
+    /// Publish it. A Public item is listed for free as part of publishing and shows on the Market once staff approve
+    /// it; a price in Credits (ParelVR+) is set in the Content Manager.
     /// </summary>
     public sealed partial class ItemsBuilderTab : IParelTab
     {
@@ -45,6 +45,7 @@ namespace ParelVR.SDK.Items.UI
             if (_current == null) return;
             BuildDetailsCard(_container);
             BuildChecksCard(_container);
+            BuildVisibilityCard(_container);
             BuildPublishCard(_container);
         }
 
