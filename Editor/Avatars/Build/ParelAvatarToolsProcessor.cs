@@ -723,8 +723,7 @@ namespace ParelVR.SDK.Avatars.Build
 
             private string NextAssetPath(string name, string extension)
             {
-                string safe = name ?? "asset";
-                foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '_');
+                string safe = ParelAssetNames.Safe(name, "asset");
                 if (safe.Length > 60) safe = safe.Substring(0, 60);
                 return AssetDatabase.GenerateUniqueAssetPath($"{_folder}/{++_assetIndex:000} {safe}{extension}");
             }

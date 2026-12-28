@@ -8,7 +8,7 @@ project to a world your friends can walk around in, in about 15 minutes. Every g
 
 ## Requirements
 
-Unity 6 (6000.0 or newer; the SDK recommends 6000.4.11f1, the version ParelVR itself is built with).
+Unity 6 (6000.0 or newer; the SDK recommends 6000.7.1f1, the version ParelVR itself is built with).
 
 ## Install
 
@@ -22,7 +22,7 @@ the project points at it.
 https://github.com/ParelVR/ParelVR-SDK.git
 ```
 
-This needs Git installed (https://git-scm.com/download/win). If Unity says *No 'git' executable was found*,
+This needs Git installed (https://git-scm.com/downloads). If Unity says *No 'git' executable was found*,
 install Git, then close and reopen Unity Hub and Unity so they see it, or use the tarball above instead.
 
 **From a .unitypackage**: download `ParelVR-SDK-<version>.unitypackage` from the releases and use
@@ -47,7 +47,8 @@ avatar or world, builds it and uploads it.
 
 1. **ParelVR SDK > Volt > Create Volt Script** makes a script that derives from `VoltBehaviour`.
 2. Put it on an object in your world scene and press Play: the script runs in the Volt simulator.
-3. **ParelVR SDK > Volt > Build & Upload** compiles the scripts, builds the world and uploads both.
+3. **ParelVR SDK > Show Control Panel**: sign in, then press **Build & Publish** on the Builder tab. The scripts are
+   compiled, built and uploaded together with the world.
 
 ## What is inside
 

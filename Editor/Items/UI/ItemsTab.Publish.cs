@@ -21,10 +21,8 @@ namespace ParelVR.SDK.Items.UI
 {
     public sealed partial class ItemsBuilderTab
     {
-        private const string QuestKey = "ParelVR.SDK.Items.Quest";
         private static bool _rightsAccepted;
 
-        private Toggle _quest;
         private Toggle _rights;
         private Button _publish;
         private ProgressBar _progress;
@@ -35,10 +33,7 @@ namespace ParelVR.SDK.Items.UI
         private void BuildPublishCard(VisualElement parent)
         {
             VisualElement card = Card(parent, "Build & Publish");
-            card.Add(Hint("PC is always built. The Quest version is built on this PC in the background, like avatars; players on a Quest see the item only if it has one."));
-            _quest = new Toggle("Build the Quest version too") { value = EditorPrefs.GetBool(QuestKey, true) };
-            _quest.RegisterValueChangedCallback(evt => EditorPrefs.SetBool(QuestKey, evt.newValue));
-            card.Add(_quest);
+            card.Add(Hint("Every " + Noun + " is built for PC and Quest. The Quest version builds on this PC in the background, like avatars."));
             _rights = new Toggle("I made this, or have the rights to sell everything in it") { value = _rightsAccepted };
             _rights.RegisterValueChangedCallback(evt => _rightsAccepted = evt.newValue);
             card.Add(_rights);
@@ -74,6 +69,8 @@ namespace ParelVR.SDK.Items.UI
             why = null;
             if (!ParelSession.IsLoggedIn) why = "Sign in on the Authentication tab first.";
             else if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) why = "Leave Play Mode and wait for scripts to finish compiling.";
+            else if (!ParelQuestLocalBuild.AndroidSupportInstalled) why = ParelQuestLocalBuild.AndroidSupportMissingMessage;
+            else if (ParelQuestLocalBuild.IsRunning) why = "A Quest build is still running. Wait for it to finish, then publish again.";
             else if (!_rightsAccepted) why = "Tick that you have the rights to everything in the " + Noun + ".";
             else if (_checks.Any(c => c.Blocks)) why = "Fix the checks marked Fix first:\n\n" + string.Join("\n", _checks.Where(c => c.Blocks).Select(c => "• " + c.Message));
             return why == null;
@@ -100,11 +97,11 @@ namespace ParelVR.SDK.Items.UI
             try
             {
                 SetProgress(5, "Building the PC version...");
-                ParelItemBuildResult build = ParelItemBuilder.Build(root, ParelItemBuilder.OutputPath(Key(item, root), "windows"), _quest.value);
+                ParelItemBuildResult build = ParelItemBuilder.Build(root, ParelItemBuilder.OutputPath(Key(item, root), "windows"), true);
                 notes.AddRange(build.Notes);
                 if (build.RemovedComponents.Count > 0) notes.Add("Left out: " + string.Join(", ", build.RemovedComponents.Distinct()));
                 Task<ParelQuestLocalResult> quest = build.QuestJob != null ? ParelQuestLocalBuild.BuildAsync(build.QuestJob, root.name, null, _cts.Token) : null;
-                if (_quest.value && build.QuestJob == null) notes.Add("The Quest version wasn't built: " + (build.QuestJobError ?? "it couldn't be prepared") + ".");
+                if (build.QuestJob == null) notes.Add("The Quest version wasn't built: " + (build.QuestJobError ?? "it couldn't be prepared") + ".");
 
                 SetProgress(30, "Saving the details...");
                 MarketItemRecord record = await SaveRecordAsync(item, root, draft, build.Stats, _cts.Token);
@@ -146,7 +143,7 @@ namespace ParelVR.SDK.Items.UI
         }
 
         private static string Key(IParelItemRoot item, GameObject root) =>
-            string.IsNullOrEmpty(item.ItemId) ? "new_" + root.GetInstanceID().ToString().Replace("-", "m") : item.ItemId;
+            string.IsNullOrEmpty(item.ItemId) ? "new_" + root.GetHashCode().ToString().Replace("-", "m") : item.ItemId;
 
         // The Market item this publishes to: the one it remembers, or a new one (remembered in the scene from now on).
         private async Task<MarketItemRecord> SaveRecordAsync(IParelItemRoot item, GameObject root, Draft draft, ParelItemStats stats, CancellationToken ct)

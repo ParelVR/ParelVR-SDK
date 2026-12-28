@@ -226,7 +226,7 @@ namespace ParelVR.Volt.Simulator
             pass.ExitVelocity = v;
             pass.AngularVelocity = w;
             portal.onObjectPassed?.Invoke(body.gameObject);
-            Raise(0, pass, "object:" + body.GetInstanceID());
+            Raise(0, pass, "object:" + body.GetHashCode());
         }
 
         private static VoltPortalPassData PassOf(Prop p, ParelVRPortal portal, ParelVRPortal far)

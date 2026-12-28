@@ -113,7 +113,9 @@ namespace ParelVR.SDK.Core.Http
             bool networkFailure = request.result == UnityWebRequest.Result.ConnectionError
                 || request.result == UnityWebRequest.Result.DataProcessingError;
             if (networkFailure)
-                throw new ParelApiException(request.error ?? "Network error.", 0);
+                throw new ParelApiException(request.result == UnityWebRequest.Result.ConnectionError
+                    ? "Could not reach ParelVR (" + (request.error ?? "network error") + ")"
+                    : "ParelVR's answer could not be read (" + (request.error ?? "damaged data") + ")", 0);
 
             long status = request.responseCode;
             string text = request.downloadHandler != null ? request.downloadHandler.text : string.Empty;
@@ -134,9 +136,25 @@ namespace ParelVR.SDK.Core.Http
 
             if (status < 200 || status >= 300 || serverSaysFailed)
             {
-                string message = !string.IsNullOrEmpty(serverMessage) ? serverMessage : $"Request failed ({status}).";
+                string message = !string.IsNullOrEmpty(serverMessage) ? serverMessage : Describe(status);
                 throw new ParelApiException(message, status);
             }
+        }
+
+        /// <summary>What a failed request means when neither the server nor the proxy in front of it said why.</summary>
+        private static string Describe(long status)
+        {
+            switch (status)
+            {
+                case 401: return "ParelVR did not accept the sign-in (401): sign in again on the Authentication tab";
+                case 403: return "Your account is not allowed to do this (403)";
+                case 404: return "ParelVR could not find it (404)";
+                case 413: return "The upload is too large for ParelVR (413)";
+                case 429: return "Too many requests (429): wait a minute and try again";
+            }
+            return status >= 500
+                ? $"ParelVR's server is not answering right now ({status}): try again in a few minutes"
+                : $"The request failed ({status})";
         }
 
         public static Task<string> GetRawAsync(string path, CancellationToken ct = default)
@@ -270,9 +288,8 @@ namespace ParelVR.SDK.Core.Http
                 catch (ParelApiException ex) when (IsTransient(ex) && attempt < UploadRetryDelaysMs.Length)
                 {
                     int delay = UploadRetryDelaysMs[attempt];
-                    string where = path.Split('?')[0];
-                    Debug.LogWarning($"[ParelApiClient] Upload to {where} failed ({ex.Message}). Trying again in {delay / 1000} s " +
-                                     $"({attempt + 1}/{UploadRetryDelaysMs.Length}).");
+                    Debug.LogWarning($"[ParelVR SDK] The upload was interrupted: {ex.Message}. Trying again in {delay / 1000} s " +
+                                     $"(retry {attempt + 1} of {UploadRetryDelaysMs.Length}).");
                     await Task.Delay(delay, ct);
                 }
             }

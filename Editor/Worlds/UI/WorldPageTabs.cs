@@ -429,7 +429,7 @@ namespace ParelVR.SDK.Worlds.UI
             var currency = new PopupField<string>("Your currency", Currencies, money.currency);
             currency.RegisterValueChangedCallback(evt => Change(() => money.currency = evt.newValue, true));
             root.Add(currency);
-            root.Add(Note("The backend automatically calculates the prices for other currencies."));
+            root.Add(Note("You set every price in this currency. ParelVR shows each player the price in their own currency."));
 
             BuildStore(root, money);
             BuildTiers(root, money);
@@ -513,8 +513,9 @@ namespace ParelVR.SDK.Worlds.UI
             root.Add(Heading("Create In-game Product"));
             root.Add(Note("Something players buy inside the world, like the ability to fly. Your world script decides what a purchase does:\n\n" +
                           "    if (VoltEconomy.Owns(\"fly_pass\")) { /* let them fly */ }\n\n" +
-                          "Transaction_Successful is true once the player's purchase of that product went through and false if it failed or they never bought it. " +
-                          "VoltEconomy.Purchase(\"fly_pass\") asks the player to buy it."));
+                          "VoltEconomy.Owns is true once the player's purchase of that product went through. " +
+                          "VoltEconomy.Purchase(\"fly_pass\") asks the player to buy it; OnPurchaseCompleted then runs on your scripts with the " +
+                          "product's Script id and whether it went through."));
 
             foreach (ParelWorldInGameProduct product in money.inGameProducts.ToArray())
             {

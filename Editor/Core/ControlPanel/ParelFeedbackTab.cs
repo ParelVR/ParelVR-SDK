@@ -600,7 +600,7 @@ namespace ParelVR.SDK.Core.ControlPanel
             }
             catch (ParelApiException ex)
             {
-                ShowError(ex.StatusCode == 0 ? "Could not reach ParelVR Support: " + ex.Message : ex.Message);
+                ShowError("The feedback was not sent: " + ex.Message);
             }
             catch (Exception ex)
             {

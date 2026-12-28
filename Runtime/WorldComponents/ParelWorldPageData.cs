@@ -39,8 +39,11 @@ namespace ParelVR.SDK.Worlds.Components
     [Serializable]
     public class ParelWorldMedia
     {
-        [Tooltip("An MP4 (H.264) or WebM file, up to 95 MB. Keep it short: 30 to 90 seconds.")]
-        public UnityEngine.Video.VideoClip trailer;
+        [Tooltip("The trailer file, relative to the project folder: an MP4 (H.264) or WebM, up to 95 MB. Keep it short: 30 to 90 seconds.")]
+        public string trailerFile = string.Empty;
+        // Up to 1.34.1 the trailer was a VideoClip, which Unity's Linux editor cannot import from H.264. Kept only so
+        // older scenes still publish theirs; the Trailer & Gallery tab moves it into trailerFile.
+        [HideInInspector] public UnityEngine.Video.VideoClip trailer;
         [Tooltip("Up to 8 PNG or JPG pictures of the world, wide (16:9) works best.")]
         public List<Texture2D> pictures = new List<Texture2D>();
     }

@@ -810,6 +810,14 @@ namespace ParelVR.Volt.Simulator
             return false;
         }
 
+        public bool TryGetAvatarPoint(VoltPlayerHandle player, string name, out Vector3 position, out Quaternion rotation)
+        {
+            if (Body != null && player == _local && Body.TryGetAvatarPoint(name, out position, out rotation)) return true;
+            position = transform.position;
+            rotation = Quaternion.identity;
+            return false;
+        }
+
         private static bool Finite(Vector3 v) => !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z) && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
 
         public void Teleport(Vector3 position, Quaternion rotation)

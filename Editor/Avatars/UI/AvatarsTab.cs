@@ -123,6 +123,7 @@ namespace ParelVR.SDK.Avatars.UI
         private ParelAvatarDescriptor _current;
         private string _currentBlueprint;
         private AvatarRecord _existingRecord;
+        private string _otherVisibility;
         private bool _blueprintMissing;
         private int _recordRequest;
         private readonly List<string> _tags = new List<string>();
@@ -137,7 +138,6 @@ namespace ParelVR.SDK.Avatars.UI
         private bool _subscribed;
         private List<AvatarRecord> _myAvatars;
         private int _contentRequest;
-        private readonly Dictionary<string, List<Action<Texture2D>>> _thumbWaiters = new Dictionary<string, List<Action<Texture2D>>>();
 
         // =========================================================================================
         // IParelTab
@@ -267,6 +267,15 @@ namespace ParelVR.SDK.Avatars.UI
             setup.AddToClassList("bk-btn-primary");
             setup.style.marginTop = 10;
             _setupCard.Add(setup);
+            VisualElement otherType = Row();
+            otherType.style.marginTop = 10;
+            Label otherHint = Hint("Making a world instead? This project is set to Avatar Project (Settings > Project Type).");
+            otherHint.style.marginTop = 0;
+            otherHint.style.flexGrow = 1;
+            otherHint.style.flexShrink = 1;
+            otherType.Add(otherHint);
+            otherType.Add(SmallButton("Switch to World Project", () => ParelModeManager.SetMode(ParelProjectType.World)));
+            _setupCard.Add(otherType);
 
             _builderBody = new VisualElement();
             page.Add(_builderBody);
@@ -377,8 +386,7 @@ namespace ParelVR.SDK.Avatars.UI
 
             // ---- Platforms --------------------------------------------------------------------------
             VisualElement platforms = Section(_builderBody, "Platforms");
-            platforms.Add(Hint("Automatic: you build on PC and the Meta / Standalone VR version is built on this PC too, in the background (shaders, textures and performance settings made headset-ready); this project stays on Windows. " +
-                               "Manual: switch the project to Android yourself and publish from there."));
+            platforms.Add(Hint(ParelVR.SDK.Build.Quest.ParelQuestBuildMode.PlatformsHint));
             _platformPc = new Toggle(ParelPlatformTargets.PcLabel) { value = true };
             _platformStandalone = new Toggle(ParelPlatformTargets.StandaloneLabel) { value = true };
             _platformPc.RegisterValueChangedCallback(_ => RenderPlatformStatus());
@@ -620,12 +628,11 @@ namespace ParelVR.SDK.Avatars.UI
             _blueprintMissing = false;
             _nameField.SetValueWithoutNotify(descriptor.gameObject.name);
             _descriptionField.SetValueWithoutNotify(string.Empty);
-            _visibilityField.SetValueWithoutNotify(VisibilityLabels[0]);
+            ShowVisibility(VisibilityValues[0]);
             _tags.Clear();
             RenderTags();
             foreach (Toggle toggle in _warningToggles) toggle.SetValueWithoutNotify(false);
-            _platformPc.SetValueWithoutNotify(true);
-            _platformStandalone.SetValueWithoutNotify(true);
+            ParelVR.SDK.Build.Quest.ParelQuestBuildMode.ShowPlatforms(_platformPc, _platformStandalone, true, true);
             RenderPlatformStatus();
             ClearPendingThumbnail();
             _thumbImage.image = null;
@@ -671,8 +678,7 @@ namespace ParelVR.SDK.Avatars.UI
         {
             _nameField.SetValueWithoutNotify(record.name ?? string.Empty);
             _descriptionField.SetValueWithoutNotify(record.description ?? string.Empty);
-            int visibility = Array.IndexOf(VisibilityValues, record.releaseStatus);
-            _visibilityField.SetValueWithoutNotify(VisibilityLabels[Mathf.Max(0, visibility)]);
+            ShowVisibility(record.releaseStatus);
 
             _tags.Clear();
             if (record.tags != null) _tags.AddRange(record.tags.Where(t => !string.IsNullOrWhiteSpace(t)));
@@ -684,8 +690,8 @@ namespace ParelVR.SDK.Avatars.UI
                 _warningToggles[i].SetValueWithoutNotify(warnings.Contains(WarningLabels[i].ToLowerInvariant()));
             }
 
-            _platformPc.SetValueWithoutNotify(ParelPlatformTargets.Has(record.targetPlatforms, ParelPlatformTargets.Pc));
-            _platformStandalone.SetValueWithoutNotify(ParelPlatformTargets.Has(record.targetPlatforms, ParelPlatformTargets.Standalone));
+            ParelVR.SDK.Build.Quest.ParelQuestBuildMode.ShowPlatforms(_platformPc, _platformStandalone,
+                ParelPlatformTargets.Has(record.targetPlatforms, ParelPlatformTargets.Pc), ParelPlatformTargets.Has(record.targetPlatforms, ParelPlatformTargets.Standalone));
             RenderPlatformStatus();
 
             if (_pendingTexture == null && !string.IsNullOrEmpty(record.thumbnailUrl))
@@ -695,6 +701,25 @@ namespace ParelVR.SDK.Avatars.UI
                     if (request == _recordRequest && _pendingTexture == null) _thumbImage.image = texture;
                 });
             }
+        }
+
+        /// <summary>
+        /// An update sends the whole form, so the form has to hold the avatar's details first. Without them, saving
+        /// would replace its name, description, visibility, tags and content warnings with the form's defaults.
+        /// False when the creator has to look at the form again (or the details can't be had).
+        /// </summary>
+        private async Task<bool> EnsureDetailsLoadedAsync(ParelAvatarDescriptor descriptor, string title)
+        {
+            string avatarId = descriptor.BlueprintId;
+            if (string.IsNullOrEmpty(avatarId) || _existingRecord != null || _blueprintMissing) return true;
+
+            await LoadExistingAsync(avatarId, ++_recordRequest);
+            if (_blueprintMissing) return true;
+            EditorUtility.DisplayDialog(title, _existingRecord != null
+                ? "This avatar's details had not loaded from ParelVR yet. They are in the form now: check them, then try again."
+                : "This avatar's details couldn't be loaded from ParelVR. Saving now would replace its name, description, visibility, tags and " +
+                  "content warnings with what the form shows, so nothing was sent. Check your connection and try again.", "OK");
+            return false;
         }
 
         /// <summary>
@@ -711,6 +736,8 @@ namespace ParelVR.SDK.Avatars.UI
                     "Detach", "Cancel")) return;
 
             ParelBlueprint.Detach(_current);
+            _currentBlueprint = string.Empty; // the next refresh sees no change, so the form is not reset
+            if (_otherVisibility != null) ShowVisibility(VisibilityValues[0]);
             _recordRequest++; // an answer still on its way belongs to the avatar that was detached
             _existingRecord = null;
             _blueprintMissing = false;
@@ -1001,17 +1028,20 @@ namespace ParelVR.SDK.Avatars.UI
             }
         }
 
-        private List<string> SelectedTargets() => ParelPlatformTargets.From(_platformPc.value, _platformStandalone.value);
+        private List<string> SelectedTargets() =>
+            ParelPlatformTargets.From(_platformPc.value || ParelVR.SDK.Build.Quest.ParelQuestBuildMode.NeedsPc(_platformStandalone.value), _platformStandalone.value);
 
         /// <summary>The line under the platform toggles: where the standalone version is at, or what turning it on does.</summary>
         private void RenderPlatformStatus()
         {
+            ParelVR.SDK.Build.Quest.ParelQuestBuildMode.HoldPc(_platformPc, _platformStandalone.value);
             if (_platformStatus == null) return;
             bool pc = _platformPc.value;
             bool standalone = _platformStandalone.value;
             string text;
             bool questBad = false;
             if (!pc && !standalone) text = "Pick at least one platform.";
+            else if (ParelVR.SDK.Build.Quest.ParelQuestBuildMode.ConvertedStatus(standalone) is string converted) text = converted;
             else if (ParelVR.SDK.Build.Quest.ParelQuestBuildMode.ManualStatus("avatar", pc, standalone) is string manual) text = manual;
             else if (!standalone) text = "Meta / Standalone VR players won't be able to wear or see this avatar.";
             else text = ParelVR.SDK.Build.Quest.ParelQuestLocalBuild.StatusLine(ParelVR.SDK.Build.Quest.ParelQuestSource.AvatarKind, _current != null ? _current.gameObject.name : null, out questBad);
@@ -1192,13 +1222,15 @@ namespace ParelVR.SDK.Avatars.UI
 
         private async Task SaveDetailsAsync()
         {
-            if (!CanStartBuild(out ParelAvatarDescriptor descriptor)) return;
+            ParelAvatarDescriptor descriptor = _current;
+            if (_busy || descriptor == null) return;
             string avatarId = descriptor.BlueprintId;
             if (string.IsNullOrEmpty(avatarId))
             {
                 EditorUtility.DisplayDialog("Save Details", "This avatar hasn't been published yet: use Build & Publish first.", "OK");
                 return;
             }
+            if (!await EnsureDetailsLoadedAsync(descriptor, "Save Details")) return;
             string avatarName = (_nameField.value ?? string.Empty).Trim();
             if (avatarName.Length == 0)
             {
@@ -1208,12 +1240,11 @@ namespace ParelVR.SDK.Avatars.UI
             BeginBusy("Saving details...", false);
             try
             {
-                int visibility = Mathf.Clamp(_visibilityField.index, 0, VisibilityValues.Length - 1);
                 var request = new AvatarApiClient.AvatarDetailsRequest
                 {
                     name = avatarName,
                     description = _descriptionField.value ?? string.Empty,
-                    releaseStatus = VisibilityValues[visibility],
+                    releaseStatus = SelectedVisibility(),
                     tags = new List<string>(_tags),
                     contentWarnings = SelectedWarnings(),
                 };
@@ -1221,7 +1252,9 @@ namespace ParelVR.SDK.Avatars.UI
                 if (_pendingThumbnail != null)
                 {
                     SetProgress(70, "Uploading thumbnail...");
-                    await AvatarApiClient.UploadImageAsync(avatarId, _pendingThumbnail, _pendingThumbnailIsPng);
+                    AvatarResponse image = await AvatarApiClient.UploadImageAsync(avatarId, _pendingThumbnail, _pendingThumbnailIsPng);
+                    if (image?.avatar != null && !string.IsNullOrEmpty(image.avatar.id)) record = image.avatar;
+                    ForgetCachedThumbnail(record, image);
                     _pendingThumbnail = null;
                 }
                 SetProgress(100, "Saved");
@@ -1276,6 +1309,8 @@ namespace ParelVR.SDK.Avatars.UI
             // Manual Meta / Standalone VR builds: on Android this editor builds the headset version itself and only that
             // goes up (the PC version keeps its last upload); on PC only the PC version goes up.
             bool forOther = _forOther != null && _forOther.Enabled;
+            // Upload for someone else makes a new avatar on their account: this one's details are not sent anywhere.
+            if (!forOther && !await EnsureDetailsLoadedAsync(descriptor, "Build & Publish")) return;
             bool manualMode = ParelVR.SDK.Build.Quest.ParelQuestBuildMode.Manual && !serverBuild && !forOther;
             bool androidHere = manualMode && ParelVR.SDK.Build.Quest.ParelQuestBuildMode.EditorOnAndroid;
             if (androidHere && !forStandalone)
@@ -1290,6 +1325,8 @@ namespace ParelVR.SDK.Avatars.UI
                 forStandalone = false; // no background build: the bundle built here is the headset version
             }
             else if (manualLater) forStandalone = false;
+            // Converted: the server makes the headset version from the PC build; nothing is built here for it.
+            if (ParelVR.SDK.Build.Quest.ParelQuestBuildMode.Converted && !serverBuild) forStandalone = false;
 
             // Everything else gets its Meta / Standalone VR version built on this PC, in the background.
             if (forStandalone && !serverBuild && !ParelVR.SDK.Build.Quest.ParelQuestLocalBuild.AndroidSupportInstalled)
@@ -1370,10 +1407,18 @@ namespace ParelVR.SDK.Avatars.UI
                 // 2. Create the avatar (first publish) or update its details.
                 SetProgress(30, "Saving avatar details...");
                 AvatarApiClient.AvatarUpsertRequest request = BuildRequest(avatarName, windows);
+                string previousId = descriptor.BlueprintId;
                 AvatarRecord record = await UpsertAsync(descriptor, request, notes, ct);
+                bool created = record.id != previousId;
 
                 // A platform left out stops being offered (the server keeps its last build aside).
                 ParelQuestApiClient.QuestResponse targetsAnswer = await ParelQuestApiClient.SetTargetsAsync(ParelQuestApiClient.Avatars, record.id, targets, ct);
+                if (targets.Contains(ParelPlatformTargets.Standalone)
+                    && await ParelQuestApiClient.SetQuestSourceAsync(ParelQuestApiClient.Avatars, record.id, ParelVR.SDK.Build.Quest.ParelQuestBuildMode.SourceName,
+                        ParelVR.SDK.Build.Quest.ParelQuestBuildMode.SourceChosenAt, created, ct) is string sourceNote)
+                    notes.Add(sourceNote);
+                if (!serverBuild && ParelVR.SDK.Build.Quest.ParelQuestBuildMode.NeedsPc(targets.Contains(ParelPlatformTargets.Standalone)))
+                    notes.Add(ParelVR.SDK.Build.Quest.ParelQuestBuildMode.ConvertedPublishNote);
                 if (targetsAnswer != null)
                 {
                     record.targetPlatforms = targetsAnswer.targetPlatforms;
@@ -1438,6 +1483,7 @@ namespace ParelVR.SDK.Avatars.UI
                         AvatarResponse image = await AvatarApiClient.UploadImageAsync(record.id, thumbnail, thumbnailIsPng, ct);
                         if (image?.avatar != null && !string.IsNullOrEmpty(image.avatar.id)) record = image.avatar;
                         else if (!string.IsNullOrEmpty(image?.thumbnailUrl)) record.thumbnailUrl = image.thumbnailUrl;
+                        ForgetCachedThumbnail(record, image);
                         _pendingThumbnail = null; // keep the preview, but don't upload it again next time
                     }
                     catch (ParelApiException ex)
@@ -1493,7 +1539,7 @@ namespace ParelVR.SDK.Avatars.UI
         {
             ParelUploadForOther.Pick target = _forOther.Target;
             bool forPc = targets.Contains(ParelPlatformTargets.Pc);
-            bool forStandalone = targets.Contains(ParelPlatformTargets.Standalone);
+            bool forStandalone = targets.Contains(ParelPlatformTargets.Standalone) && !ParelVR.SDK.Build.Quest.ParelQuestBuildMode.Converted;
             string workDir = Path.Combine(Path.GetTempPath(), "ParelVRAvatarUpload", Guid.NewGuid().ToString("N"));
             var notes = new List<string>();
 
@@ -1547,9 +1593,15 @@ namespace ParelVR.SDK.Avatars.UI
                 AvatarApiClient.AvatarUpsertRequest details = BuildRequest(avatarName, windows);
                 details.uploadRequestId = request.id;
                 details.authorName = target.username;
-                AvatarRecord record = await AvatarApiClient.CreateAvatarAsync(details, ct);
+                AvatarRecord record = await AvatarApiClient.CreateAvatarAsync(ForNewAvatar(details), ct);
                 if (record == null || string.IsNullOrEmpty(record.id)) throw new Exception("ParelVR didn't create the avatar.");
                 await ParelQuestApiClient.SetTargetsAsync(ParelQuestApiClient.Avatars, record.id, targets, ct);
+                if (targets.Contains(ParelPlatformTargets.Standalone)
+                    && await ParelQuestApiClient.SetQuestSourceAsync(ParelQuestApiClient.Avatars, record.id, ParelVR.SDK.Build.Quest.ParelQuestBuildMode.SourceName,
+                        ParelVR.SDK.Build.Quest.ParelQuestBuildMode.SourceChosenAt, true, ct, forOther: true) is string sourceNote)
+                    notes.Add(sourceNote);
+                if (ParelVR.SDK.Build.Quest.ParelQuestBuildMode.NeedsPc(targets.Contains(ParelPlatformTargets.Standalone)))
+                    notes.Add(ParelVR.SDK.Build.Quest.ParelQuestBuildMode.ConvertedPublishNote);
 
                 // 4. The PC build: the copy ParelVR holds goes live (sent again only if it's gone).
                 if (forPc)
@@ -1628,13 +1680,12 @@ namespace ParelVR.SDK.Avatars.UI
         private AvatarApiClient.AvatarUpsertRequest BuildRequest(string avatarName, ParelAvatarBuildResult windows)
         {
             ParelAvatarPerformance perf = windows.Performance ?? _performance;
-            int visibility = Mathf.Clamp(_visibilityField.index, 0, VisibilityValues.Length - 1);
             return new AvatarApiClient.AvatarUpsertRequest
             {
                 name = avatarName,
                 description = _descriptionField.value ?? string.Empty,
                 authorName = string.IsNullOrEmpty(ParelSession.Username) ? ParelSession.DisplayName : ParelSession.Username,
-                releaseStatus = VisibilityValues[visibility],
+                releaseStatus = SelectedVisibility(),
                 tags = new List<string>(_tags),
                 contentWarnings = SelectedWarnings(),
                 performance = new AvatarPerformanceRecord
@@ -1678,7 +1729,7 @@ namespace ParelVR.SDK.Avatars.UI
                 }
             }
 
-            AvatarRecord created = await AvatarApiClient.CreateAvatarAsync(request, ct);
+            AvatarRecord created = await AvatarApiClient.CreateAvatarAsync(ForNewAvatar(request), ct);
             if (created == null || string.IsNullOrEmpty(created.id)) throw new Exception("The server didn't return the new avatar.");
 
             ParelBlueprint.Assign(descriptor, created.id, "Assign Blueprint ID");
@@ -1691,6 +1742,13 @@ namespace ParelVR.SDK.Avatars.UI
 
             Debug.Log($"[ParelVR SDK] New avatar created: {created.id}");
             return created;
+        }
+
+        /// <summary>A new avatar starts on a visibility the SDK can set: one kept from another avatar (Selected Users) becomes Private.</summary>
+        private static AvatarApiClient.AvatarUpsertRequest ForNewAvatar(AvatarApiClient.AvatarUpsertRequest request)
+        {
+            if (Array.IndexOf(VisibilityValues, request.releaseStatus) < 0) request.releaseStatus = VisibilityValues[0];
+            return request;
         }
 
         private List<string> SelectedWarnings()
@@ -1745,7 +1803,7 @@ namespace ParelVR.SDK.Avatars.UI
             }
             catch
             {
-                // It's in the system temp folder; Windows cleans it up eventually.
+                // It's in the system temp folder, which the system clears.
             }
         }
 
@@ -1857,8 +1915,7 @@ namespace ParelVR.SDK.Avatars.UI
             actions.style.width = 180;
             actions.style.flexShrink = 0;
             actions.style.marginLeft = 12;
-            int visibility = Array.IndexOf(VisibilityValues, record.releaseStatus);
-            var visibilityField = new DropdownField(new List<string>(VisibilityLabels), Mathf.Max(0, visibility));
+            var visibilityField = new DropdownField(VisibilityChoices(record.releaseStatus, out int visibility), visibility);
             visibilityField.style.marginLeft = 4;
             visibilityField.style.marginBottom = 4;
             visibilityField.RegisterValueChangedCallback(evt => _ = ChangeVisibilityAsync(record, visibilityField, evt.previousValue));
@@ -1886,7 +1943,7 @@ namespace ParelVR.SDK.Avatars.UI
         private async Task ChangeVisibilityAsync(AvatarRecord record, DropdownField field, string previousLabel)
         {
             int index = field.index;
-            if (index < 0 || VisibilityValues[index] == record.releaseStatus) return;
+            if (index < 0 || index >= VisibilityValues.Length || VisibilityValues[index] == record.releaseStatus) return;
 
             field.SetEnabled(false);
             try
@@ -1975,30 +2032,19 @@ namespace ParelVR.SDK.Avatars.UI
         // Helpers
         // =========================================================================================
 
-        /// <summary>
-        /// Loads a remote thumbnail through the shared cache. Every caller waiting on the same URL is
-        /// served when it arrives (the cache itself only remembers the first caller's callback).
-        /// </summary>
-        private void LoadThumb(string url, Action<Texture2D> apply)
+        /// <summary>A new picture can keep the old one's address; the Content Manager must not keep showing the old one.</summary>
+        private static void ForgetCachedThumbnail(AvatarRecord record, AvatarResponse uploaded)
+        {
+            ParelTextureCache.Forget(record?.thumbnailUrl);
+            ParelTextureCache.Forget(uploaded?.thumbnailUrl);
+        }
+
+        /// <summary>Shows a remote thumbnail from the shared cache, now or when it arrives.</summary>
+        private static void LoadThumb(string url, Action<Texture2D> apply)
         {
             if (string.IsNullOrEmpty(url)) return;
-            Texture2D cached = ParelTextureCache.GetOrFetch(url, texture =>
-            {
-                if (!_thumbWaiters.TryGetValue(url, out List<Action<Texture2D>> waiting)) return;
-                _thumbWaiters.Remove(url);
-                foreach (Action<Texture2D> callback in waiting) callback(texture);
-            });
-            if (cached != null)
-            {
-                apply(cached);
-                return;
-            }
-            if (!_thumbWaiters.TryGetValue(url, out List<Action<Texture2D>> list))
-            {
-                list = new List<Action<Texture2D>>();
-                _thumbWaiters[url] = list;
-            }
-            list.Add(apply);
+            Texture2D cached = ParelTextureCache.GetOrFetch(url, apply);
+            if (cached != null) apply(cached);
         }
 
         private static VisualElement ThumbnailFrame(float width, float height, out Image image, string emptyText)
@@ -2035,6 +2081,38 @@ namespace ParelVR.SDK.Avatars.UI
             return frame;
         }
 
+        /// <summary>
+        /// The visibilities the SDK can set, plus the one the avatar has when it is another (Selected Users), so
+        /// showing or saving the avatar never turns that into Private.
+        /// </summary>
+        private static List<string> VisibilityChoices(string status, out int index)
+        {
+            var labels = new List<string>(VisibilityLabels);
+            index = Array.IndexOf(VisibilityValues, status);
+            if (index < 0 && !string.IsNullOrEmpty(status))
+            {
+                labels.Add(VisibilityLabel(status));
+                index = labels.Count - 1;
+            }
+            index = Mathf.Max(0, index);
+            return labels;
+        }
+
+        private void ShowVisibility(string status)
+        {
+            List<string> labels = VisibilityChoices(status, out int index);
+            _otherVisibility = labels.Count > VisibilityLabels.Length ? status : null;
+            _visibilityField.choices = labels;
+            _visibilityField.SetValueWithoutNotify(labels[index]);
+        }
+
+        private string SelectedVisibility()
+        {
+            int index = _visibilityField.index;
+            if (index >= 0 && index < VisibilityValues.Length) return VisibilityValues[index];
+            return _otherVisibility ?? VisibilityValues[0];
+        }
+
         private static bool HasBuild(AvatarPlatformRecord platform) => platform != null && !string.IsNullOrEmpty(platform.bundleUrl);
 
         private static string VisibilityLabel(string status)
@@ -2044,7 +2122,10 @@ namespace ParelVR.SDK.Avatars.UI
                 case "public": return "Public";
                 case "friends-only": return "Friends Only";
                 case "user-list": return "Selected Users";
-                default: return "Private";
+                case "private":
+                case "":
+                case null: return "Private";
+                default: return CultureInfo.InvariantCulture.TextInfo.ToTitleCase(status.Replace('-', ' '));
             }
         }
 

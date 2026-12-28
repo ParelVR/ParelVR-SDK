@@ -13,22 +13,28 @@ namespace ParelVR.SDK.Tests
         private const float BoneLength = 0.1f;
 
         private readonly List<GameObject> _created = new List<GameObject>();
+        private readonly List<ParelMotionBone> _registered = new List<ParelMotionBone>();
+        private readonly List<ParelMotionBoneWorld.Nearby> _world = new List<ParelMotionBoneWorld.Nearby>();
 
         [TearDown]
         public void TearDown()
         {
+            foreach (ParelMotionBone bone in _registered) ParelMotionBoneSystem.Unregister(bone);
+            _registered.Clear();
             foreach (GameObject go in _created)
             {
                 if (go != null) Object.DestroyImmediate(go);
             }
             _created.Clear();
+            ParelMotionBoneWorld.ReleaseProbe();
         }
 
-        /// <summary>A straight chain of <see cref="Bones"/> bones along +X under a holder object at the origin.</summary>
-        private ParelMotionBone MakeChain(out Transform holder)
+        /// <summary>A straight chain of <see cref="Bones"/> bones along +X under a holder object at the origin, which is an avatar root when <paramref name="avatar"/>.</summary>
+        private ParelMotionBone MakeChain(out Transform holder, bool avatar = false)
         {
             var go = new GameObject("MotionBoneTest");
             _created.Add(go);
+            if (avatar) go.AddComponent<ParelAvatarDescriptor>();
             holder = go.transform;
             Transform parent = holder;
             Transform chainRoot = null;
@@ -131,6 +137,9 @@ namespace ParelVR.SDK.Tests
 
         private static Vector3 Tip(ParelMotionBone bone) => bone.ParticlePosition(bone.ParticleCount - 1);
 
+        /// <summary>The chain's last bone as shown (bones are simulated at 60 Hz steps and shown eased between them).</summary>
+        private static Transform ShownTip(ParelMotionBone bone) => bone.Root.GetChild(0).GetChild(0).GetChild(0);
+
         [Test]
         public void RestingChain_StaysAtRest()
         {
@@ -164,12 +173,14 @@ namespace ParelVR.SDK.Tests
             bone.gravity = 0.3f;
             Run(bone, 0.5f, 120f);
 
+            // Only every other 120 Hz frame takes a 60 Hz step; the shown chain still moves every frame.
+            Transform tip = ShownTip(bone);
             for (int i = 0; i < 60; i++)
             {
-                Vector3 before = Tip(bone);
+                Vector3 before = tip.position;
                 holder.position += Vector3.forward * (1f / 120f);
                 Frame(bone, 1f / 120f);
-                Assert.That(Vector3.Distance(before, Tip(bone)), Is.GreaterThan(1e-6f), $"frame {i} did not advance");
+                Assert.That(Vector3.Distance(before, tip.position), Is.GreaterThan(1e-6f), $"frame {i} did not advance");
             }
         }
 
@@ -208,12 +219,13 @@ namespace ParelVR.SDK.Tests
             bone.spring = 0.5f;
             bone.immobile = immobile;
             Run(bone, 0.5f, 90f);
+            Transform tip = ShownTip(bone);
             float trail = 0f;
             for (int i = 0; i < 90; i++)
             {
                 holder.position += Vector3.forward * (1.4f / 90f);
                 Frame(bone, 1f / 90f);
-                trail = Mathf.Max(trail, holder.position.z - Tip(bone).z);
+                trail = Mathf.Max(trail, holder.position.z - tip.position.z);
             }
             return trail;
         }
@@ -411,6 +423,272 @@ namespace ParelVR.SDK.Tests
             Frame(other, 1f / 90f);
             Assert.AreEqual(2, upper.ParticleCount);
             Assert.AreEqual(2, other.ParticleCount);
+            Assert.AreEqual(2, upper.ChainBoneCount(), "the count the SDK shows matches what is simulated");
+        }
+
+        [Test]
+        public void Rebuild_KeepsTheRestPose()
+        {
+            ParelMotionBone bone = MakeChain(out _);
+            bone.limitType = ParelMotionBone.LimitType.Angle;
+            bone.maxAngleX = 30f;
+            bone.ExternalForce = Vector3.up * 2f;
+            Run(bone, 1f, 90f);
+            Assert.That(BoneAngle(bone.Root, Vector3.right), Is.GreaterThan(20f), "the push should swing the chain");
+
+            bone.Rebuild();
+            bone.ExternalForce = Vector3.zero;
+            Run(bone, 2f, 90f);
+            Assert.That(BoneAngle(bone.Root, Vector3.right), Is.LessThan(1f), "the chain was read again mid-swing and kept that swing as its rest");
+        }
+
+        [Test]
+        public void PausedFrame_HoldsThePose()
+        {
+            ParelMotionBone bone = MakeChain(out _);
+            bone.ExternalForce = Vector3.up * 2f;
+            Run(bone, 0.5f, 90f);
+            Transform tip = ShownTip(bone);
+            Vector3 swung = tip.position;
+
+            Frame(bone, 0f);
+            Assert.That(Vector3.Distance(tip.position, swung), Is.LessThan(1e-3f), "a frame with no time showed the rest pose");
+        }
+
+        [Test]
+        public void NestedChain_SwingsWithTheChainItHangsFrom()
+        {
+            ParelMotionBone upper = MakeChain(out _);
+            Transform bone1 = upper.Root.GetChild(0);
+            Transform bone2 = bone1.GetChild(0);
+            Transform bone3 = bone2.GetChild(0);
+            var nested = bone2.gameObject.AddComponent<ParelMotionBone>();
+            // Added outer chain first: the order that used to lose the outer chain's swing.
+            foreach (ParelMotionBone bone in new[] { upper, nested })
+            {
+                ParelMotionBoneSystem.Register(bone);
+                _registered.Add(bone);
+            }
+            upper.ExternalForce = Vector3.up * 2f;
+            for (int i = 0; i < 90; i++)
+            {
+                ParelMotionBoneSystem.BeforeAnimation();
+                ParelMotionBoneSystem.Simulate(1f / 90f);
+            }
+
+            Assert.That(BoneAngle(upper.Root, Vector3.right), Is.GreaterThan(20f), "the push should swing the outer chain");
+            Assert.That(Vector3.Angle(bone2.position - bone1.position, bone3.position - bone2.position), Is.LessThan(1f), "the inner chain lost the outer chain's swing");
+        }
+
+        // ---- World Collision ----------------------------------------------------------------------
+
+        /// <summary>A solid box whose top is at <paramref name="top"/>.</summary>
+        private void MakeFloor(float top)
+        {
+            GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _created.Add(floor);
+            floor.transform.localScale = new Vector3(4f, 1f, 4f);
+            floor.transform.position = new Vector3(0f, top - 0.5f, 0f);
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>A one-sided mesh floor (no thickness at all) at height <paramref name="y"/>, facing up.</summary>
+        private void MakeSheet(float y)
+        {
+            var mesh = new Mesh
+            {
+                vertices = new[] { new Vector3(-2f, 0f, -2f), new Vector3(-2f, 0f, 2f), new Vector3(2f, 0f, -2f), new Vector3(2f, 0f, 2f) },
+                triangles = new[] { 0, 1, 2, 2, 1, 3 },
+            };
+            mesh.RecalculateNormals();
+            var sheet = new GameObject("Sheet");
+            _created.Add(sheet);
+            sheet.transform.position = new Vector3(0f, y, 0f);
+            sheet.AddComponent<MeshCollider>().sharedMesh = mesh;
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>One frame the way ParelMotionBoneSystem runs a World Collision chain.</summary>
+        private void WorldFrame(ParelMotionBone bone, float deltaTime)
+        {
+            bone.BeforeAnimation();
+            if (!bone.PrepareFrame()) return;
+            ParelMotionBoneWorld.BeginFrame();
+            ParelMotionBoneWorld.Collect(bone, ~0, _world);
+            bone.Simulate(deltaTime, bone.colliders, _world);
+        }
+
+        private float LowestBone(ParelMotionBone bone)
+        {
+            float lowest = float.MaxValue;
+            for (int i = 1; i < bone.ParticleCount; i++) lowest = Mathf.Min(lowest, bone.ParticlePosition(i).y);
+            return lowest;
+        }
+
+        /// <summary>The lowest any bone of a gravity-hung chain gets over two seconds, with or without World Collision.</summary>
+        private float HangOver(System.Action<float> floor, bool worldCollision)
+        {
+            ParelMotionBone bone = MakeChain(out _);
+            floor(-0.1f);
+            bone.worldCollision = worldCollision;
+            bone.radius = 0.02f;
+            bone.gravity = 1f;
+            bone.pull = 0.5f;
+            bone.spring = 0.3f;
+            float lowest = float.MaxValue;
+            for (int i = 0; i < 180; i++)
+            {
+                WorldFrame(bone, 1f / 90f);
+                lowest = Mathf.Min(lowest, LowestBone(bone));
+            }
+            return lowest;
+        }
+
+        [Test]
+        public void WorldCollision_BonesRestOnTheFloor()
+        {
+            Assert.That(HangOver(MakeFloor, false), Is.LessThan(-0.2f), "without World Collision the chain should hang through the floor");
+            Assert.That(HangOver(MakeFloor, true), Is.GreaterThan(-0.1f + 0.02f - 0.005f), "a bone sank into the floor");
+        }
+
+        [Test]
+        public void WorldCollision_ThinFloorCantBeCrossed()
+        {
+            Assert.That(HangOver(MakeSheet, true), Is.GreaterThan(-0.1f), "a bone passed through a floor with no thickness");
+        }
+
+        [Test]
+        public void WorldCollision_FastFallStopsAtTheFloor()
+        {
+            ParelMotionBone bone = MakeChain(out _);
+            MakeSheet(-0.1f);
+            bone.worldCollision = true;
+            bone.version = ParelMotionBone.Version.Version_1_0;
+            bone.pull = 0.05f;
+            Run(bone, 0.1f, 90f);
+            // Pushed down far faster than a bone's own radius per step.
+            bone.ExternalForce = Vector3.down * 40f;
+            for (int i = 0; i < 60; i++)
+            {
+                WorldFrame(bone, 1f / 90f);
+                Assert.That(LowestBone(bone), Is.GreaterThan(-0.1f), $"frame {i}: a bone got through");
+            }
+        }
+
+        [Test]
+        public void WorldCollision_LeavesItsOwnAvatarAlone()
+        {
+            ParelMotionBone bone = MakeChain(out Transform holder, true);
+            var own = new GameObject("OwnCollider");
+            own.transform.SetParent(holder, false);
+            own.transform.localPosition = new Vector3(0.2f, 0f, 0f);
+            own.AddComponent<SphereCollider>().radius = 0.1f;
+            Physics.SyncTransforms();
+            bone.worldCollision = true;
+            for (int i = 0; i < 30; i++) WorldFrame(bone, 1f / 90f);
+            Assert.AreEqual(0, _world.Count, "a collider on the chain's own avatar counted as the world");
+            Assert.That(Vector3.Distance(Tip(bone), new Vector3(0.3f, 0f, 0f)), Is.LessThan(1e-3f));
+        }
+
+        [Test]
+        public void WorldCollision_ChainFollowsItsRootThroughAWall()
+        {
+            ParelMotionBone bone = MakeChain(out Transform holder);
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _created.Add(wall);
+            wall.transform.localScale = new Vector3(0.2f, 4f, 4f);
+            wall.transform.position = new Vector3(-0.5f, 0f, 0f);
+            Physics.SyncTransforms();
+            bone.worldCollision = true;
+            WorldFrame(bone, 1f / 90f);
+
+            // The root walks through the wall (no-clip) with the chain trailing behind it.
+            for (int i = 1; i <= 90; i++)
+            {
+                holder.position = Vector3.left * (i / 90f);
+                WorldFrame(bone, 1f / 90f);
+            }
+            for (int i = 0; i < 90; i++) WorldFrame(bone, 1f / 90f);
+            Assert.That(Vector3.Distance(Tip(bone), new Vector3(-0.7f, 0f, 0f)), Is.LessThan(0.05f), "the chain stayed caught on the wall");
+        }
+
+        [Test]
+        public void WorldCollision_BonesBehindAOneSidedFloorComeBack()
+        {
+            ParelMotionBone bone = MakeChain(out _);
+            // Hangs straight down through a floor with no thickness: its last two bones start under it.
+            bone.Root.localRotation = Quaternion.Euler(0f, 0f, -90f);
+            MakeSheet(-0.15f);
+            bone.worldCollision = true;
+            bone.radius = 0.02f;
+            for (int i = 0; i < 180; i++) WorldFrame(bone, 1f / 90f);
+            Assert.That(LowestBone(bone), Is.GreaterThan(-0.15f), "a bone that started under the floor stayed there");
+        }
+
+        [Test]
+        public void WorldCollision_RestsOnAMovingFloor()
+        {
+            ParelMotionBone bone = MakeChain(out Transform holder);
+            MakeFloor(-0.1f);
+            Transform floor = _created[_created.Count - 1].transform;
+            bone.worldCollision = true;
+            bone.radius = 0.02f;
+            bone.gravity = 1f;
+            bone.pull = 0.5f;
+            for (int i = 0; i < 180; i++) WorldFrame(bone, 1f / 90f);
+
+            // The avatar and the floor go up together, as in a lift, at 3 m/s; steps fall part-way through frames.
+            Transform tip = ShownTip(bone);
+            for (int i = 0; i < 90; i++)
+            {
+                Vector3 lift = Vector3.up * (3f / 90f);
+                holder.position += lift;
+                floor.position += lift;
+                WorldFrame(bone, 1f / 90f);
+                float gap = tip.position.y - (floor.position.y + 0.5f);
+                if (i >= 30) Assert.That(gap, Is.InRange(0.015f, 0.025f), $"frame {i}: the tip should rest one radius above the floor");
+            }
+        }
+
+        [Test]
+        public void WorldCollision_TightBudgetGoesToTheNearestChain()
+        {
+            ParelMotionBone near = MakeChain(out _);
+            ParelMotionBone far = MakeChain(out Transform farHolder);
+            farHolder.position = new Vector3(0f, 0f, 1f);
+            MakeFloor(-0.1f);
+            var viewer = new GameObject("Viewer");
+            _created.Add(viewer);
+            viewer.transform.position = new Vector3(0f, 0f, -1f);
+            foreach (ParelMotionBone bone in new[] { far, near })
+            {
+                bone.worldCollision = true;
+                bone.radius = 0.02f;
+                bone.gravity = 1f;
+                bone.pull = 0.5f;
+                ParelMotionBoneSystem.Register(bone);
+                _registered.Add(bone);
+            }
+
+            int budget = ParelMotionBoneSystem.MaxWorldChecksPerFrame;
+            ParelMotionBoneSystem.Viewer = viewer.transform;
+            // Enough for one chain resting on the floor (3 bones, 3 checks each, and finding the floor), not for two.
+            ParelMotionBoneSystem.MaxWorldChecksPerFrame = 12;
+            try
+            {
+                for (int i = 0; i < 180; i++)
+                {
+                    ParelMotionBoneSystem.BeforeAnimation();
+                    ParelMotionBoneSystem.Simulate(1f / 90f);
+                }
+            }
+            finally
+            {
+                ParelMotionBoneSystem.Viewer = null;
+                ParelMotionBoneSystem.MaxWorldChecksPerFrame = budget;
+            }
+            Assert.That(LowestBone(near), Is.GreaterThan(-0.085f), "the nearer chain should have the world");
+            Assert.That(LowestBone(far), Is.LessThan(-0.2f), "the farther chain should go without it");
         }
     }
 }

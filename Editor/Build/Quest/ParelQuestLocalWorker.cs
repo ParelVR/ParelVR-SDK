@@ -98,6 +98,7 @@ namespace ParelVR.SDK.Build.Quest
 
                 var report = new ParelQuestReport();
                 var use = new ContentUse();
+                long triangles = 0;
                 string[] assets = AssetDatabase.FindAssets(string.Empty, new[] { "Assets" }).Select(AssetDatabase.GUIDToAssetPath).Distinct().ToArray();
                 Step("Moving materials to headset shaders");
                 ParelQuestConverter.ConvertMaterials(assets.Where(p => p.EndsWith(".mat", StringComparison.OrdinalIgnoreCase)), avatar, hints, report);
@@ -111,6 +112,7 @@ namespace ParelVR.SDK.Build.Quest
                     try
                     {
                         ParelQuestConverter.ConvertAvatar(contents, report);
+                        triangles = report.triangles;
                         PrefabUtility.SaveAsPrefabAsset(contents, hints.mainAsset);
                     }
                     finally
@@ -125,6 +127,8 @@ namespace ParelVR.SDK.Build.Quest
                     {
                         Scene scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
                         ParelQuestConverter.ConvertWorldScene(scene, GeneratedFolder, report);
+                        // The report measures one scene, for the headset budget; the bundle holds them all.
+                        triangles += report.triangles;
                         use.Note(scene);
                         EditorSceneManager.SaveScene(scene);
                     }
@@ -140,37 +144,41 @@ namespace ParelVR.SDK.Build.Quest
                 string[] sounds = assets.Where(p => AssetImporter.GetAtPath(p) is AudioImporter).ToArray();
                 string[] models = assets.Where(p => AssetImporter.GetAtPath(p) is ModelImporter).ToArray();
                 int startCap = avatar ? ParelQuestConverter.AvatarTextureCap : ParelQuestConverter.WorldTextureCap;
-                Squeeze[] steps = new[] { new Squeeze(startCap, TextureImporterFormat.Automatic, false) }.Concat(Steps.Where(s => s.cap <= startCap)).ToArray();
+                Squeeze[] steps = new[] { new Squeeze(startCap, TextureImporterFormat.Automatic, false) }
+                    .Concat(Steps.Where(s => s.cap <= startCap && (!avatar || s.format != TextureImporterFormat.ASTC_12x12))).ToArray();
+                Dictionary<string, int> floors = null;
                 for (int i = 0; ; i++)
                 {
                     Squeeze step = steps[i];
                     report.texturesCompressed = 0;
                     report.texturesDownsized = 0;
-                    Step(i == 0 ? "Compressing textures for Android" : $"Over the {job.bundleLimitBytes / (1024 * 1024)} MB limit: textures down to {step.cap} px");
+                    Step(i == 0 ? "Compressing textures for Android" : $"Over the {job.bundleLimitBytes / (1024 * 1024)} MB limit: making it smaller (try {i} of {steps.Length - 1})");
                     if (step.format == TextureImporterFormat.Automatic) ParelQuestConverter.ConvertTextures(textures, step.cap, report);
-                    else ShrinkTextures(textures, step.cap, step.format, report);
+                    else ShrinkTextures(textures, step.cap, step.format, report, floors);
+                    if (i == 0 && avatar) floors = TextureFloors(textures);
                     if (step.squeezeMeshesAndSound && !steps[i - 1].squeezeMeshesAndSound) SqueezeMeshesAndSound(models, sounds, report);
                     Step("Building the Android bundle (shaders compile for Vulkan)");
                     string bundle = Build(avatar, avatar ? new[] { hints.mainAsset } : scenes.ToArray(), job.outputDir);
                     long size = new FileInfo(bundle).Length;
-                    Debug.Log($"[ParelVR SDK] Android bundle: {size} bytes (textures up to {step.cap} px, {step.format}).");
+                    Debug.Log($"[ParelVR SDK] Android bundle: {size} bytes (textures up to {report.textureCap} px, {step.format}).");
                     if (job.bundleLimitBytes <= 0 || size <= job.bundleLimitBytes)
                     {
                         result.bundlePath = bundle;
                         result.bundleBytes = size;
-                        if (i > 0) report.Note($"compressed to fit {job.bundleLimitBytes / (1024 * 1024)} MB: textures up to {step.cap} px");
+                        if (i > 0) report.Note($"compressed to fit {job.bundleLimitBytes / (1024 * 1024)} MB");
                         break;
                     }
                     if (i == steps.Length - 1)
-                        throw new Exception($"The Meta / Standalone VR version is {size / (1024f * 1024f):0.0} MB even fully compressed (textures at {step.cap} px, mono sound, " +
-                                            $"compressed meshes); the limit is {job.bundleLimitBytes / (1024 * 1024)} MB. Use fewer or smaller meshes and sounds. The PC version is not affected.");
+                        throw new Exception($"The Meta / Standalone VR version is {size / (1024f * 1024f):0.0} MB, over the {job.bundleLimitBytes / (1024 * 1024)} MB limit, even with its " +
+                                            $"textures, meshes and sound compressed. It has {triangles:N0} triangles: fewer triangles, blend shapes or sounds would make it fit. " +
+                                            "The PC version is not affected.");
                 }
 
                 EndStep();
                 report.Note($"shader variants compiled: {ParelQuestVariantStripper.Kept}, left out: {ParelQuestVariantStripper.Removed} " +
                             $"(features a headset build doesn't use, and {ParelQuestVariantStripper.RemovedBuiltInPasses} in Built-in lighting passes URP never draws)");
                 report.Note("time per step: " + string.Join(", ", StepTimes));
-                result.triangleCount = (int)Math.Min(int.MaxValue, report.triangles);
+                result.triangleCount = (int)Math.Min(int.MaxValue, triangles);
                 result.materialCount = report.materialSlots;
                 result.skinnedMeshCount = report.skinnedMeshes;
                 result.report = report;
@@ -248,10 +256,42 @@ namespace ParelVR.SDK.Build.Quest
             return output;
         }
 
-        /// <summary>Like <see cref="ParelQuestConverter.ConvertTextures"/> with a fixed, coarser ASTC block. Lightmaps keep Automatic so their HDR format survives.</summary>
-        private static void ShrinkTextures(IEnumerable<string> texturePaths, int cap, TextureImporterFormat format, ParelQuestReport report)
+        // Past a quarter of its side, or 256 px, a texture stops being readable and the model is what's too big, so avatars
+        // shrink no further. The side is the one the PC build has, as the server's converter measures it (TexturePlan.FloorSide),
+        // rounded up to a Max Size. Never above the first try's size.
+        private static Dictionary<string, int> TextureFloors(IEnumerable<string> texturePaths)
         {
-            report.textureCap = cap;
+            var floors = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string path in texturePaths)
+            {
+                if (!(AssetImporter.GetAtPath(path) is TextureImporter importer)) continue;
+                TextureImporterPlatformSettings android = importer.GetPlatformTextureSettings("Android");
+                int first = android.overridden ? android.maxTextureSize : importer.maxTextureSize;
+                floors[path] = FloorSize(PcSide(importer), first);
+            }
+            return floors;
+        }
+
+        private static int FloorSize(int pcSide, int first) => Math.Min(first, Mathf.NextPowerOfTwo(Math.Max(pcSide / 4, Math.Min(pcSide, 256))));
+
+        /// <summary>The largest side the texture has in the PC build (a cubemap's face side): its source, no larger than its PC Max Size.</summary>
+        private static int PcSide(TextureImporter importer)
+        {
+            importer.GetSourceTextureWidthAndHeight(out int width, out int height);
+            int side = importer.textureShape == TextureImporterShape.TextureCube ? ParelQuestConverter.CubeFaceSide(width, height) : Math.Max(width, height);
+            TextureImporterPlatformSettings pc = importer.GetPlatformTextureSettings("Standalone");
+            return Math.Min(side, pc.overridden ? pc.maxTextureSize : importer.maxTextureSize);
+        }
+
+        /// <summary>
+        /// Like <see cref="ParelQuestConverter.ConvertTextures"/> with a fixed, coarser ASTC block. Lightmaps keep Automatic so
+        /// their HDR format survives. With <paramref name="floors"/>, no texture goes below its own.
+        /// </summary>
+        private static void ShrinkTextures(IEnumerable<string> texturePaths, int cap, TextureImporterFormat format, ParelQuestReport report,
+                                           IReadOnlyDictionary<string, int> floors)
+        {
+            // The largest size given, for "up to N px": a floor can keep a texture above the cap.
+            report.textureCap = 0;
             AssetDatabase.StartAssetEditing();
             try
             {
@@ -261,6 +301,7 @@ namespace ParelVR.SDK.Build.Quest
                     TextureImporterPlatformSettings android = importer.GetPlatformTextureSettings("Android");
                     int before = android.overridden ? android.maxTextureSize : importer.maxTextureSize;
                     int size = Math.Min(before, importer.textureShape == TextureImporterShape.TextureCube ? Math.Min(cap, 1024) : cap);
+                    if (floors != null && floors.TryGetValue(path, out int floor)) size = Math.Max(size, Math.Min(floor, before));
                     bool lightmap = importer.textureType == TextureImporterType.Lightmap || importer.textureType == TextureImporterType.DirectionalLightmap
                                     || importer.textureType == TextureImporterType.Shadowmask;
                     android.overridden = true;
@@ -271,6 +312,7 @@ namespace ParelVR.SDK.Build.Quest
                     importer.SetPlatformTextureSettings(android);
                     importer.SaveAndReimport();
                     report.texturesCompressed++;
+                    report.textureCap = Math.Max(report.textureCap, size);
                     if (size < before) report.texturesDownsized++;
                 }
             }

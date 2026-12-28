@@ -18,6 +18,7 @@ namespace ParelVR.AvatarSDK
         private static readonly HashSet<Type> AllowedTypes = new HashSet<Type>
         {
             typeof(Transform),
+            typeof(RectTransform),
             typeof(Animator),
             typeof(SkinnedMeshRenderer),
             typeof(MeshFilter),
@@ -92,10 +93,12 @@ namespace ParelVR.AvatarSDK
             }
         }
 
+        private const int MaxPasses = 32;
+
         /// <summary>
-        /// Removes every disallowed component. Runs several passes because Unity refuses to remove a
-        /// component another one depends on ([RequireComponent]) until the dependent is gone first.
-        /// Returns the type names that were removed, for logging.
+        /// Removes every disallowed component. Runs passes until one removes nothing, because Unity refuses to
+        /// remove a component another one depends on ([RequireComponent]) until the dependent is gone first.
+        /// Returns the type names that were removed, for logging; FindDisallowed tells what could not be removed.
         /// </summary>
         public static List<string> RemoveDisallowed(GameObject root)
         {
@@ -103,8 +106,9 @@ namespace ParelVR.AvatarSDK
             if (root == null) return removed;
 
             var disallowed = new List<Component>();
-            for (int pass = 0; pass < 4; pass++)
+            for (int pass = 0, before = -1; before != removed.Count && pass < MaxPasses; pass++)
             {
+                before = removed.Count;
                 disallowed.Clear();
                 FindDisallowed(root, disallowed, null);
                 if (disallowed.Count == 0) break;
@@ -129,5 +133,30 @@ namespace ParelVR.AvatarSDK
             }
             return removed;
         }
+
+        /// <summary>
+        /// True when an allowed component on the same object requires this one ([RequireComponent]), so Unity keeps
+        /// it while that one is there (UniVRM's Vrm10Instance needs UniHumanoid.Humanoid). Two disallowed components
+        /// that need each other do not count.
+        /// </summary>
+        public static bool IsRequiredByAllowed(Component component)
+        {
+            if (component == null) return false;
+            Type type = component.GetType();
+            var others = new List<Component>();
+            component.GetComponents(others);
+            foreach (Component other in others)
+            {
+                if (other == null || other == component || !IsAllowed(other.GetType())) continue;
+                foreach (Attribute attribute in Attribute.GetCustomAttributes(other.GetType(), typeof(RequireComponent), true))
+                {
+                    var need = (RequireComponent)attribute;
+                    if (Needs(need.m_Type0, type) || Needs(need.m_Type1, type) || Needs(need.m_Type2, type)) return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool Needs(Type needed, Type type) => needed != null && needed.IsAssignableFrom(type);
     }
 }

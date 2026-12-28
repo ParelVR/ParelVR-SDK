@@ -133,6 +133,7 @@ namespace ParelVR.SDK.Avatars.Inspectors
             DynamicsGUI.CurveValue(serializedObject, "radius", "radiusCurve", "Radius", 0f, 1f);
             DynamicsGUI.Permission(serializedObject.FindProperty("allowCollision"), "Allow Collision");
             DynamicsGUI.Prop(serializedObject, "colliders", "Colliders");
+            DynamicsGUI.Prop(serializedObject, "worldCollision", "World Collision");
 
             DynamicsGUI.Section("Stretch & Squish");
             DynamicsGUI.CurveValue(serializedObject, "maxStretch", "maxStretchCurve", "Max Stretch", 0f, 5f);
@@ -170,7 +171,7 @@ namespace ParelVR.SDK.Avatars.Inspectors
 
             if (!serializedObject.isEditingMultipleObjects)
             {
-                int count = bone.Root != null ? bone.Root.GetComponentsInChildren<Transform>(true).Length : 0;
+                int count = bone.ChainBoneCount();
                 EditorGUILayout.Space(4);
                 EditorGUILayout.HelpBox($"Affected transforms: {count}" + (count > ParelMotionBone.MaxParticles ? $" -- only the first {ParelMotionBone.MaxParticles} move. Split it into several Motion Bones." : string.Empty),
                     count > ParelMotionBone.MaxParticles ? MessageType.Warning : MessageType.None);
@@ -234,6 +235,7 @@ namespace ParelVR.SDK.Avatars.Inspectors
                 EditorGUILayout.LabelField("Simulated Bones", bone.ParticleCount.ToString());
             }
             EditorGUILayout.LabelField("All Motion Bones", $"{ParelMotionBoneSystem.SimulatedLastFrame} running, {ParelMotionBoneSystem.SkippedLastFrame} paused, {ParelMotionBoneSystem.SimulatedParticlesLastFrame} bones");
+            EditorGUILayout.LabelField("World Collision", $"{ParelMotionBoneSystem.WorldChecksLastFrame} checks last frame, budget {ParelMotionBoneSystem.MaxWorldChecksPerFrame}");
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button(new GUIContent("Reset Simulation", "Drop all motion and start again from the animated pose.")))

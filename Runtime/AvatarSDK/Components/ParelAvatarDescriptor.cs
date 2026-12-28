@@ -290,6 +290,14 @@ namespace ParelVR.AvatarSDK
 
         public bool ViewPointInitialized => viewPointInitialized;
 
+        public static readonly Vector3 EyeOffsetFromHead = new Vector3(0f, 0.06f, 0.09f);
+
+        public Vector3 EyeWorldPosition(Animator animator)
+        {
+            Transform head = viewPointInitialized || viewPosition != null || animator == null ? null : animator.GetBoneTransform(HumanBodyBones.Head);
+            return head != null ? head.position + head.TransformDirection(EyeOffsetFromHead) : transform.TransformPoint(ViewPoint);
+        }
+
         public Transform HeadOverride
         {
             get => headOverride;

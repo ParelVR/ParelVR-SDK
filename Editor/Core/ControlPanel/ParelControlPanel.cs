@@ -45,8 +45,6 @@ namespace ParelVR.SDK.Core.ControlPanel
         private VisualElement _tabStrip;
         private VisualElement _tabContentHost;
         private VisualElement _footerHost;
-        private Label _signedInLabel;
-        private Button _signOutButton;
 
         private readonly List<TabEntry> _entries = new List<TabEntry>();
         private TabEntry _active;
@@ -71,11 +69,7 @@ namespace ParelVR.SDK.Core.ControlPanel
         private Label _loginServerLabel;
 
         // ---- Settings tab ---------------------------------------------------------------------
-        private enum SettingsSection { ProjectType, Preferences }
-        private SettingsSection _settingsSection = SettingsSection.ProjectType;
         private VisualElement _settingsContent;
-        private Label _navProjectType;
-        private Label _navPreferences;
         private VisualElement _autoPortReportContainer;
 
         // ---- Feedback tab: kept across tab rebuilds so a draft survives a project type change ---
@@ -167,21 +161,9 @@ namespace ParelVR.SDK.Core.ControlPanel
             _dashboard.style.flexGrow = 1;
             _root.Add(_dashboard);
 
-            var logoImage = _dashboard.Q<Image>("dash-logo");
-            var logo = LoadLogo();
-            if (logoImage != null && logo != null) logoImage.image = logo;
-
             _tabStrip = _dashboard.Q<VisualElement>("tabs") ?? new VisualElement();
             _tabContentHost = _dashboard.Q<VisualElement>("tab-content") ?? _dashboard;
             _footerHost = _dashboard.Q<VisualElement>("tab-footer") ?? new VisualElement();
-            _signedInLabel = _dashboard.Q<Label>("signed-in-as");
-
-            // Settings is a tab now.
-            var settingsBtn = _dashboard.Q<Button>("settings-btn");
-            if (settingsBtn != null) settingsBtn.style.display = DisplayStyle.None;
-
-            _signOutButton = _dashboard.Q<Button>("logout-btn");
-            if (_signOutButton != null) _signOutButton.clicked += () => ParelAuth.Logout();
         }
 
         private void BuildEntries()
@@ -366,13 +348,6 @@ namespace ParelVR.SDK.Core.ControlPanel
         private void RefreshSession()
         {
             bool loggedIn = ParelSession.IsLoggedIn;
-            if (_signedInLabel != null)
-            {
-                _signedInLabel.text = loggedIn
-                    ? (string.IsNullOrEmpty(ParelSession.DisplayName) ? ParelSession.Username : ParelSession.DisplayName)
-                    : "Not signed in";
-            }
-            if (_signOutButton != null) _signOutButton.style.display = loggedIn ? DisplayStyle.Flex : DisplayStyle.None;
             foreach (TabEntry entry in _entries)
             {
                 if (entry.RequiresLogin) entry.Label.style.opacity = loggedIn ? 1f : 0.45f;
@@ -441,6 +416,8 @@ namespace ParelVR.SDK.Core.ControlPanel
             if (!loggedIn)
             {
                 if (_loginServerLabel != null) _loginServerLabel.text = "Server: " + ParelEnvironment.Current + " (" + ParelEnvironment.BaseUrl + ")";
+                // Coming back to this tab in the middle of the 2FA step keeps the step and the code typed so far.
+                if (!string.IsNullOrEmpty(_pendingTotpToken) && ParelAuth.HasPendingTotp) return;
                 ResetTotpForm();
                 // The saved sign-in got as far as 2FA: only the code is missing.
                 if (!string.IsNullOrEmpty(ParelAuth.SavedLoginTotpToken))
@@ -604,12 +581,6 @@ namespace ParelVR.SDK.Core.ControlPanel
             container.Add(_settingsContent);
         }
 
-        private void SelectSettingsSection(SettingsSection section)
-        {
-            _settingsSection = section;
-            RenderSettingsSection();
-        }
-
         private void RenderSettingsSection()
         {
             if (_settingsContent == null) return;
@@ -703,7 +674,8 @@ namespace ParelVR.SDK.Core.ControlPanel
                 _ = ParelAuth.TrySavedLoginAsync();
             });
             Setting(card, "API Environment", envDropdown,
-                "Connects the SDK to different backend instances (Development, Staging, Production). Changing it signs you " +
+                "Which ParelVR server the SDK signs in and uploads to. Leave it on Production: Development and Staging are " +
+                "test servers for ParelVR's own team, and what is uploaded there is not in the released game. Changing it signs you " +
                 "out of the old one; coming back to the server you last signed in to signs you in again.");
         }
 
@@ -809,7 +781,8 @@ namespace ParelVR.SDK.Core.ControlPanel
             heading.AddToClassList("bk-card-title");
             card.Add(heading);
 
-            var sub = new Label("Choose what this Unity project is being developed for. ParelVR SDK only enables the tools for the selected type.");
+            var sub = new Label("Choose what you make in this Unity project. It decides which Builder and Content Manager tabs this panel shows " +
+                                "and what Scan Now checks. Nothing in your scenes or assets changes, and you can switch back at any time.");
             sub.AddToClassList("bk-hint");
             sub.style.marginTop = 0;
             sub.style.marginBottom = 10;
@@ -818,12 +791,12 @@ namespace ParelVR.SDK.Core.ControlPanel
             card.Add(BuildModeOption(
                 ParelProjectType.World,
                 "World Project",
-                "SDK will enable World development tools and turn the other project types' systems off."));
+                "The Builder and Content Manager tabs are for worlds: set up the scene, build, publish and manage your uploaded worlds."));
 
             card.Add(BuildModeOption(
                 ParelProjectType.Avatar,
                 "Avatar Project",
-                "SDK will enable Avatar development tools and turn the other project types' systems off."));
+                "The Builder and Content Manager tabs are for avatars: check, test, publish and manage your uploaded avatars."));
 
             card.Add(BuildOtherOption());
         }

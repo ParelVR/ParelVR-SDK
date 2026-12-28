@@ -832,6 +832,13 @@ namespace ParelVR.Volt.Simulator
             return true;
         }
 
+        internal bool TryGetAvatarPoint(string name, out Vector3 position, out Quaternion rotation)
+        {
+            position = Vector3.zero;
+            rotation = Quaternion.identity;
+            return _animator != null && ParelAdvancedAvatarDescriptor.For<ParelAvatarPoints>(_animator).TryPlace(name, _animator, out position, out rotation);
+        }
+
         internal bool TryGetBone(VoltBone bone, out Vector3 position, out Quaternion rotation)
         {
             Transform t = _animator != null && _animator.isHuman ? _animator.GetBoneTransform(ToHuman(bone)) : null;

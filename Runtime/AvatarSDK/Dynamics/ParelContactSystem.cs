@@ -50,7 +50,11 @@ namespace ParelVR.AvatarSDK
         public static void Unregister(ParelContactReceiver receiver) => Receivers.Remove(receiver);
 
         /// <summary>Forget cached avatar sinks (call when an avatar is replaced).</summary>
-        public static void ClearSinkCache() => SinkCache.Clear();
+        public static void ClearSinkCache()
+        {
+            SinkCache.Clear();
+            ParelTouchRules.Forget();
+        }
 
         internal static void Evaluate(float deltaTime)
         {
@@ -148,6 +152,7 @@ namespace ParelVR.AvatarSDK
                 if (!self && (receiver.sources & source) == 0) continue;
 
                 if (ParelContactBase.Distance(receiver, sender, out _, out _) > 0.0001f) continue;
+                if (!ParelTouchRules.Allows(owner, senderOwner)) continue;
                 receiver.Touching.Add(sender);
                 if (self) fromSelf = true;
                 else fromOthers = true;
@@ -316,118 +321,6 @@ namespace ParelVR.AvatarSDK
                 SinkCache[owner] = sink;
             }
             return sink;
-        }
-    }
-
-    /// <summary>
-    /// The contacts every avatar carries from its descriptor's collider settings: senders on the head, torso, hands, feet
-    /// and fingers with the standard tags, and Motion Bone colliders on the hands and fingers. Used by the game and by
-    /// the SDK's avatar simulator, so both behave the same.
-    /// </summary>
-    public static class ParelStandardContacts
-    {
-        /// <summary>Builds them under the avatar's bones; returns what was made so it can be destroyed with the avatar.</summary>
-        public static List<GameObject> Create(ParelAvatarDescriptor descriptor, Animator animator, Transform owner, bool wearerIsLocal)
-        {
-            var created = new List<GameObject>();
-            if (descriptor == null || animator == null || !animator.isHuman) return created;
-            foreach (ParelAvatarColliderSlot slot in Enum.GetValues(typeof(ParelAvatarColliderSlot)))
-            {
-                GameObject go = CreateCollider(descriptor, animator, slot, owner, wearerIsLocal);
-                if (go != null) created.Add(go);
-            }
-            ParelContactSystem.ClearSinkCache();
-            return created;
-        }
-
-        private static GameObject CreateCollider(ParelAvatarDescriptor descriptor, Animator animator, ParelAvatarColliderSlot slot, Transform owner, bool wearerIsLocal)
-        {
-            ParelAvatarDescriptor.ColliderConfig config = descriptor.GetCollider(slot);
-            if (config == null || config.state == ParelAvatarDescriptor.ColliderState.Disabled) return null;
-
-            Transform bone = config.state == ParelAvatarDescriptor.ColliderState.Custom && config.transform != null
-                ? config.transform
-                : animator.GetBoneTransform(BoneFor(slot));
-            if (bone == null) return null;
-
-            var go = new GameObject("ParelVR Collider " + slot);
-            go.transform.SetParent(bone, false);
-
-            float boneScale = Mathf.Max(0.0001f, bone.lossyScale.y);
-            float avatarScale = Mathf.Max(0.0001f, owner.lossyScale.y);
-            float radius = config.radius * avatarScale / boneScale;
-            float height = config.height * avatarScale / boneScale;
-            Vector3 position = config.state == ParelAvatarDescriptor.ColliderState.Custom ? config.position : Vector3.zero;
-            Quaternion rotation = config.state == ParelAvatarDescriptor.ColliderState.Custom ? config.rotation : Quaternion.identity;
-
-            bool capsule = slot != ParelAvatarColliderSlot.Head;
-            var sender = go.AddComponent<ParelContactSender>();
-            sender.shapeType = capsule ? ParelContactBase.ShapeType.Capsule : ParelContactBase.ShapeType.Sphere;
-            sender.radius = radius;
-            sender.height = height;
-            sender.position = position;
-            sender.rotation = rotation;
-            sender.collisionTags = TagsFor(slot);
-            sender.OwnerRootOverride = owner;
-            if (wearerIsLocal && IsHandOrFinger(slot)) sender.HapticHand = IsLeft(slot) ? 1 : 2;
-
-            if (IsHandOrFinger(slot))
-            {
-                var collider = go.AddComponent<ParelMotionBoneCollider>();
-                collider.shapeType = ParelMotionBoneCollider.ShapeType.Capsule;
-                collider.radius = radius;
-                collider.height = height;
-                collider.position = position;
-                collider.rotation = rotation;
-                collider.OwnerRootOverride = owner;
-                ParelMotionBoneSystem.RegisterGlobalCollider(collider);
-            }
-            return go;
-        }
-
-        public static bool IsHandOrFinger(ParelAvatarColliderSlot slot) =>
-            slot != ParelAvatarColliderSlot.Head && slot != ParelAvatarColliderSlot.Torso &&
-            slot != ParelAvatarColliderSlot.FootL && slot != ParelAvatarColliderSlot.FootR;
-
-        private static bool IsLeft(ParelAvatarColliderSlot slot) => slot.ToString().EndsWith("L", StringComparison.Ordinal);
-
-        public static HumanBodyBones BoneFor(ParelAvatarColliderSlot slot)
-        {
-            switch (slot)
-            {
-                case ParelAvatarColliderSlot.Head: return HumanBodyBones.Head;
-                case ParelAvatarColliderSlot.Torso: return HumanBodyBones.Chest;
-                case ParelAvatarColliderSlot.HandL: return HumanBodyBones.LeftHand;
-                case ParelAvatarColliderSlot.HandR: return HumanBodyBones.RightHand;
-                case ParelAvatarColliderSlot.FootL: return HumanBodyBones.LeftFoot;
-                case ParelAvatarColliderSlot.FootR: return HumanBodyBones.RightFoot;
-                case ParelAvatarColliderSlot.FingerIndexL: return HumanBodyBones.LeftIndexDistal;
-                case ParelAvatarColliderSlot.FingerIndexR: return HumanBodyBones.RightIndexDistal;
-                case ParelAvatarColliderSlot.FingerMiddleL: return HumanBodyBones.LeftMiddleDistal;
-                case ParelAvatarColliderSlot.FingerMiddleR: return HumanBodyBones.RightMiddleDistal;
-                case ParelAvatarColliderSlot.FingerRingL: return HumanBodyBones.LeftRingDistal;
-                case ParelAvatarColliderSlot.FingerRingR: return HumanBodyBones.RightRingDistal;
-                case ParelAvatarColliderSlot.FingerLittleL: return HumanBodyBones.LeftLittleDistal;
-                default: return HumanBodyBones.RightLittleDistal;
-            }
-        }
-
-        /// <summary>The standard tags of a body part, from general to specific: Hand, HandL; Finger, FingerL, FingerIndex, FingerIndexL.</summary>
-        public static List<string> TagsFor(ParelAvatarColliderSlot slot)
-        {
-            switch (slot)
-            {
-                case ParelAvatarColliderSlot.Head: return new List<string> { "Head" };
-                case ParelAvatarColliderSlot.Torso: return new List<string> { "Torso" };
-                case ParelAvatarColliderSlot.HandL: return new List<string> { "Hand", "HandL" };
-                case ParelAvatarColliderSlot.HandR: return new List<string> { "Hand", "HandR" };
-                case ParelAvatarColliderSlot.FootL: return new List<string> { "Foot", "FootL" };
-                case ParelAvatarColliderSlot.FootR: return new List<string> { "Foot", "FootR" };
-            }
-            string name = slot.ToString();
-            string side = name.EndsWith("L", StringComparison.Ordinal) ? "L" : "R";
-            string finger = name.Substring(0, name.Length - 1);
-            return new List<string> { "Finger", "Finger" + side, finger, finger + side };
         }
     }
 }

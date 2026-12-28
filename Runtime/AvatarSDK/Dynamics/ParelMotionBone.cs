@@ -20,12 +20,13 @@ namespace ParelVR.AvatarSDK
     /// Motion Bone: secondary motion for hair, tails, ears, skirts and anything else hanging off the
     /// avatar, simulated from <see cref="rootTransform"/> down through every child bone. Supports
     /// pull / momentum / stiffness / gravity (+ falloff) / immobile, angle / hinge / polar limits,
-    /// stretch and squish, colliders (its own list plus everyone's hands and fingers), grabbing and
-    /// posing, and the {parameter}_IsGrabbed / _IsPosed / _Angle / _Stretch / _Squish parameters.
+    /// stretch and squish, colliders (its own list plus everyone's hands and fingers), the world's own
+    /// colliders (World Collision), grabbing and posing, and the {parameter}_IsGrabbed / _IsPosed /
+    /// _Angle / _Stretch / _Squish parameters.
     /// The simulation is local: every client runs it for every avatar, no bone is networked.
     /// </summary>
     [AddComponentMenu("ParelVR/Avatar SDK/Motion Bone")]
-    public sealed class ParelMotionBone : MonoBehaviour
+    public sealed partial class ParelMotionBone : MonoBehaviour
     {
         public enum IntegrationType
         {
@@ -70,7 +71,8 @@ namespace ParelVR.AvatarSDK
         private const float ReferenceRate = 60f;
         /// <summary>Most steps one frame takes (frames slower than 15 fps play out in slow motion).</summary>
         private const int MaxStepsPerFrame = 4;
-        private const float TeleportDistance = 3f;
+        /// <summary>A move longer than this (meters, times the avatar's scale) in one frame is a teleport: the chain starts again.</summary>
+        internal const float TeleportDistance = 3f;
         /// <summary>A turn sharper than this in one frame (a snap turn) carries the chain round instead of whipping it.</summary>
         private const float SnapTurnDegrees = 20f;
         /// <summary>1.0 Gravity 1: the push per 60 Hz step, as a share of the bone's length.</summary>
@@ -138,6 +140,8 @@ namespace ParelVR.AvatarSDK
         public ParelDynamicsPermission allowCollision = ParelDynamicsPermission.Everyone;
         [Tooltip("Colliders on this avatar the bones can't pass through (body, head, legs...).")]
         public List<ParelMotionBoneCollider> colliders = new List<ParelMotionBoneCollider>();
+        [Tooltip("The bones also rest on and slide along the world's own colliders: floors, walls, tables, props. Players, avatars and menus never count. Only bones near a collider cost anything, but turn it on just for chains that reach the ground or walls (tails, long hair, skirts).")]
+        public bool worldCollision;
 
         // ---- Stretch & Squish ---------------------------------------------------------------
         [Range(0f, 5f), Tooltip("How far bones may stretch, as a multiple of their length.")]
@@ -187,6 +191,8 @@ namespace ParelVR.AvatarSDK
         private struct Particle
         {
             public Transform Transform;
+            /// <summary>The transform's parent when the chain was read: a rebuild puts the bone back only if it is still there.</summary>
+            public Transform BuiltParent;
             public int Parent;
             public bool IsVirtual;
             public byte Mode;
@@ -434,14 +440,13 @@ namespace ParelVR.AvatarSDK
             stretchMotionCurve = new AnimationCurve();
         }
 
-        private void Build()
+        /// <summary>
+        /// Bones under <see cref="Root"/> this chain leaves alone: Ignore Transforms, and (with Ignore Other Motion Bones) where
+        /// another Motion Bone starts below it. Simulating those too made two solvers fight over the same transforms every
+        /// frame (a head chain over the ears' own chain).
+        /// </summary>
+        private HashSet<Transform> LeftOut()
         {
-            _built = true;
-            _count = 0;
-            _grabIndex = -1;
-            _posed = false;
-            var particles = new List<Particle>();
-            var depths = new List<int>();
             var ignored = new HashSet<Transform>();
             if (ignoreTransforms != null)
             {
@@ -450,20 +455,45 @@ namespace ParelVR.AvatarSDK
                     if (t != null) ignored.Add(t);
                 }
             }
+            if (!ignoreOtherMotionBones) return ignored;
 
-            // Ignore Other Motion Bones: another Motion Bone starting below this one moves its own bones. Simulating them here
-            // too made two solvers fight over the same transforms every frame (a head chain over the ears' own chain).
             Transform root = Root;
-            if (ignoreOtherMotionBones)
+            Transform top = OwnerRoot != null ? OwnerRoot : root.root;
+            foreach (ParelMotionBone other in top.GetComponentsInChildren<ParelMotionBone>(true))
             {
-                Transform top = OwnerRoot != null ? OwnerRoot : root.root;
-                foreach (ParelMotionBone other in top.GetComponentsInChildren<ParelMotionBone>(true))
-                {
-                    if (other == null || other == this) continue;
-                    Transform otherRoot = other.Root;
-                    if (otherRoot != root && otherRoot.IsChildOf(root)) ignored.Add(otherRoot);
-                }
+                if (other == null || other == this) continue;
+                Transform otherRoot = other.Root;
+                if (otherRoot != root && otherRoot.IsChildOf(root)) ignored.Add(otherRoot);
             }
+            return ignored;
+        }
+
+        /// <summary>
+        /// The transforms in this Motion Bone's chain, read the way the simulation reads it: without what it leaves out.
+        /// Can pass <see cref="MaxParticles"/>; only that many bones are simulated.
+        /// </summary>
+        public int ChainBoneCount()
+        {
+            var particles = new List<Particle>();
+            AddParticle(Root, -1, 0, particles, new List<int>(), LeftOut(), int.MaxValue);
+            int transforms = 0;
+            foreach (Particle p in particles)
+            {
+                if (!p.IsVirtual) transforms++;
+            }
+            return transforms;
+        }
+
+        private void Build()
+        {
+            _built = true;
+            _count = 0;
+            _grabIndex = -1;
+            _posed = false;
+            var particles = new List<Particle>();
+            var depths = new List<int>();
+            HashSet<Transform> ignored = LeftOut();
+            Transform root = Root;
 
             _rootIsHumanoid = false;
             Animator animator = OwnerRoot != null ? OwnerRoot.GetComponentInChildren<Animator>(true) : null;
@@ -475,7 +505,7 @@ namespace ParelVR.AvatarSDK
                 }
             }
 
-            AddParticle(root, -1, 0, particles, depths, ignored);
+            AddParticle(root, -1, 0, particles, depths, ignored, MaxParticles);
 
             int maxDepth = 1;
             foreach (int d in depths) maxDepth = Mathf.Max(maxDepth, d);
@@ -544,13 +574,14 @@ namespace ParelVR.AvatarSDK
             }
         }
 
-        private void AddParticle(Transform t, int parent, int depth, List<Particle> particles, List<int> depths, HashSet<Transform> ignored)
+        private void AddParticle(Transform t, int parent, int depth, List<Particle> particles, List<int> depths, HashSet<Transform> ignored, int limit)
         {
-            if (particles.Count >= MaxParticles) return;
+            if (particles.Count >= limit) return;
             int index = particles.Count;
             particles.Add(new Particle
             {
                 Transform = t,
+                BuiltParent = t.parent,
                 Parent = parent,
                 InitLocalPosition = t.localPosition,
                 InitLocalRotation = t.localRotation,
@@ -562,12 +593,12 @@ namespace ParelVR.AvatarSDK
             {
                 Transform child = t.GetChild(c);
                 if (ignored.Contains(child)) continue;
-                if (particles.Count >= MaxParticles) break;
-                AddParticle(child, index, depth + 1, particles, depths, ignored);
+                if (particles.Count >= limit) break;
+                AddParticle(child, index, depth + 1, particles, depths, ignored, limit);
                 added++;
             }
 
-            if (added == 0 && endpointPosition != Vector3.zero && particles.Count < MaxParticles)
+            if (added == 0 && endpointPosition != Vector3.zero && particles.Count < limit)
             {
                 particles.Add(new Particle { Transform = null, Parent = index, IsVirtual = true, EndOffset = endpointPosition });
                 depths.Add(depth + 1);
@@ -575,14 +606,16 @@ namespace ParelVR.AvatarSDK
         }
 
         /// <summary>Puts the bones back in their original local pose. The root is the anchor animation / IK place, so it
-        /// is only put back before animation runs, never after.</summary>
+        /// is only put back before animation runs, never after. While the chain waits to be read again, a bone that has
+        /// moved to another parent since the last read is left where it is.</summary>
         private void RestoreInitialPose(bool includeRoot = false)
         {
             for (int i = includeRoot ? 0 : 1; i < _count; i++)
             {
-                if (_particles[i].IsVirtual || _particles[i].Transform == null) continue;
-                _particles[i].Transform.localPosition = _particles[i].InitLocalPosition;
-                _particles[i].Transform.localRotation = _particles[i].InitLocalRotation;
+                ref Particle p = ref _particles[i];
+                if (p.IsVirtual || p.Transform == null || (!_built && p.Transform.parent != p.BuiltParent)) continue;
+                p.Transform.localPosition = p.InitLocalPosition;
+                p.Transform.localRotation = p.InitLocalRotation;
             }
         }
 
@@ -594,10 +627,12 @@ namespace ParelVR.AvatarSDK
         /// Before animation runs: takes last frame's simulated pose off the bones, so animation (if any) lands on the
         /// original pose and Is Animated reads a real rest pose. Without this, Is Animated bones nothing animates read
         /// back their own swing as the rest pose every frame, so they drifted, never came back and ignored the limit.
+        /// A chain waiting to be read again (a destroyed bone, Rebuild, an error) is put back too, so the new read gets its
+        /// real rest pose, and a chain stopped after errors rests in its original pose.
         /// </summary>
         internal void BeforeAnimation()
         {
-            if (_built && !_faulted && _count >= 2) RestoreInitialPose(true);
+            if (_count >= 2) RestoreInitialPose(true);
         }
 
         /// <summary>Reads this frame's animated pose. False when there is nothing to simulate this frame.</summary>
@@ -693,6 +728,7 @@ namespace ParelVR.AvatarSDK
                 max = Vector3.Max(max, pos + Vector3.one * r);
             }
             _bounds = new Bounds((min + max) * 0.5f, max - min);
+            if (worldCollision) _reach = ReachThisFrame(scale);
             return true;
         }
 
@@ -748,28 +784,33 @@ namespace ParelVR.AvatarSDK
 
         private static float MaxAbs(Vector3 s) => Mathf.Max(Mathf.Abs(s.x), Mathf.Max(Mathf.Abs(s.y), Mathf.Abs(s.z)));
 
-        /// <param name="frameColliders">Every collider that applies to this chain this frame (already filtered).</param>
-        internal void Simulate(float deltaTime, List<ParelMotionBoneCollider> frameColliders)
+        /// <param name="frameColliders">Every Motion Bone Collider that applies to this chain this frame (already filtered).</param>
+        /// <param name="worldColliders">The world's colliders near this chain this frame (World Collision), or null.</param>
+        internal void Simulate(float deltaTime, List<ParelMotionBoneCollider> frameColliders, List<ParelMotionBoneWorld.Nearby> worldColliders = null)
         {
-            if (_count < 2 || deltaTime <= 0f) return;
+            if (_count < 2) return;
 
             // Fixed 60 Hz steps whatever the frame rate, each exactly what the settings describe, so a Motion Bone moves the
             // same in a 60 fps or uncapped editor, on a 72 / 90 / 120 Hz headset and on a slow PC. (Steps that followed the
             // frame length changed how the body's movement dragged on the bones: the editor and the game never matched.)
             // A frame takes the steps that fall inside it; a long hitch plays out as slow motion, not one huge step.
+            // A frame with no time (paused, time scale 0) takes no step and keeps showing the held pose: skipping the
+            // frame left the bones in the rest pose they were put back to before animation.
             const float h = 1f / ReferenceRate;
-            float frame = Mathf.Min(deltaTime, h * MaxStepsPerFrame);
+            float frame = FrameTime(deltaTime);
             float start = _accumulator;
             _accumulator += frame;
             int steps = 0;
+            int worldChecks = ParelMotionBoneWorld.Used;
             while (_accumulator >= h && steps < MaxStepsPerFrame)
             {
                 steps++;
                 _accumulator -= h;
                 // Where in this frame the step falls: 0 = last frame's pose, 1 = this frame's.
-                Step(Mathf.Clamp01((steps * h - start) / frame), frameColliders);
+                Step(Mathf.Clamp01((steps * h - start) / frame), frameColliders, worldColliders);
             }
             _accumulator = Mathf.Clamp(_accumulator, 0f, h * 0.999f);
+            if (worldColliders != null) NoteWorldChecks(ParelMotionBoneWorld.Used - worldChecks, steps);
 
             if (!ParticlesAreFinite())
             {
@@ -778,10 +819,13 @@ namespace ParelVR.AvatarSDK
                 return;
             }
 
-            _faults = 0;
             ApplyToTransforms(_accumulator / h);
             WriteParameters();
+            _faults = 0;
         }
+
+        /// <summary>The time a frame of <paramref name="deltaTime"/> gives the steps: none for a paused frame, at most <see cref="MaxStepsPerFrame"/> steps' worth.</summary>
+        private static float FrameTime(float deltaTime) => Mathf.Clamp(deltaTime, 0f, MaxStepsPerFrame / ReferenceRate);
 
         private bool ParticlesAreFinite()
         {
@@ -795,8 +839,9 @@ namespace ParelVR.AvatarSDK
         }
 
         /// <summary>One 60 Hz step at moment <paramref name="u"/> of this frame (0 = last frame's pose, 1 = this frame's).</summary>
-        private void Step(float u, List<ParelMotionBoneCollider> frameColliders)
+        private void Step(float u, List<ParelMotionBoneCollider> frameColliders, List<ParelMotionBoneWorld.Nearby> world)
         {
+            bool touchesWorld = world != null && world.Count > 0;
             // The animated pose at this step's moment.
             for (int i = 0; i < _count; i++) _stepRotation[i] = Quaternion.SlerpUnclamped(_particles[i].PrevAnimRotation, _particles[i].AnimRotation, u);
 
@@ -940,6 +985,9 @@ namespace ParelVR.AvatarSDK
                     ApplyLimit(ref p, ref parent, animOffset);
                     ApplyLength(ref p, ref parent, animOffset, true);
                 }
+                // The world comes last and turns the bone about its parent, its length kept: a floor beats the limits, so a
+                // tail lies along it instead of bending into it.
+                if (touchesWorld) CollideWorld(ref p, ref parent, animOffset, world, u);
 
                 // How the parent bone turns to follow (ApplyToTransforms aims it the same way).
                 List<int> siblings = _children[p.Parent];
@@ -1283,11 +1331,17 @@ namespace ParelVR.AvatarSDK
         private void WriteParameters()
         {
             if (string.IsNullOrEmpty(parameter) || _count < 2) return;
+            // A sink that was a component and has been destroyed still compares unequal to null through the interface.
+            if (_sink is Object destroyed && destroyed == null) _sink = null;
             if (!_sinkResolved || (_sink == null && _sinkGeneration != ParelAvatarSinks.Generation))
             {
                 _sinkResolved = true;
                 _sinkGeneration = ParelAvatarSinks.Generation;
                 _sink = ParelAvatarSinks.Find(this);
+                // A new sink hears every value once, not only the ones that change later.
+                _lastGrabbed = !IsGrabbed;
+                _lastPosed = !_posed;
+                _lastAngle = _lastStretch = _lastSquish = -1f;
             }
             if (_sink == null) return;
 

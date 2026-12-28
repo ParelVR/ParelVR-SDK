@@ -1092,16 +1092,18 @@ namespace ParelVR.SDK.Avatars.Inspectors
         // Small GUI helpers
         // =========================================================================================
 
-        private static bool Foldout(string section, bool defaultOpen)
+        private static bool Foldout(string section, bool defaultOpen) => Foldout(section, section, defaultOpen);
+
+        internal static bool Foldout(string id, string label, bool defaultOpen)
         {
-            string key = "ParelVR.SDK.AvatarDescriptor.Foldout." + section;
+            string key = "ParelVR.SDK.AvatarDescriptor.Foldout." + id;
             bool open = EditorPrefs.GetBool(key, defaultOpen);
-            bool now = EditorGUILayout.Foldout(open, section, true, EditorStyles.foldoutHeader);
+            bool now = EditorGUILayout.Foldout(open, label, true, EditorStyles.foldoutHeader);
             if (now != open) EditorPrefs.SetBool(key, now);
             return now;
         }
 
-        private static bool SubFoldout(string id, string label)
+        internal static bool SubFoldout(string id, string label)
         {
             string key = "ParelVR.SDK.AvatarDescriptor.Sub." + id;
             bool open = EditorPrefs.GetBool(key, true);
@@ -1153,7 +1155,7 @@ namespace ParelVR.SDK.Avatars.Inspectors
         {
             Quaternion q = quaternion.quaternionValue;
             if (q.x == 0f && q.y == 0f && q.z == 0f && q.w == 0f) q = Quaternion.identity;
-            string key = quaternion.serializedObject.targetObject.GetInstanceID() + ":" + quaternion.propertyPath;
+            string key = quaternion.serializedObject.targetObject.GetHashCode() + ":" + quaternion.propertyPath;
             Vector3 shown = TypedAngles.TryGetValue(key, out Vector3 typed) && Quaternion.Angle(Quaternion.Euler(typed), q) < 0.05f
                 ? typed
                 : Signed(q.eulerAngles);

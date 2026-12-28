@@ -1,10 +1,8 @@
 using System.IO;
 using ParelVR.SDK.Worlds.Components;
 using UnityEditor;
-using UnityEditor.UIElements;
 using UnityEngine;
 using UnityEngine.UIElements;
-using UnityEngine.Video;
 
 namespace ParelVR.SDK.Worlds.UI
 {
@@ -17,28 +15,32 @@ namespace ParelVR.SDK.Worlds.UI
         public const int MaxPictures = 8;
         public const long MaxTrailerBytes = 95L * 1024 * 1024;
 
+        // A folder ending in "~" is skipped by Unity's importer, so the video is never decoded. Unity's Linux
+        // editor has no H.264 decoder, and the publisher only sends the file's bytes.
+        private const string TrailerFolder = WorldPageImages.Folder + "/Trailer~";
+
         public override string TabName => "Trailer & Gallery";
         public override int TabOrder => 15;
 
         protected override void Build(VisualElement root)
         {
             ParelWorldMedia media = Descriptor.media ??= new ParelWorldMedia();
+            if (media.trailer != null) Change(() => { media.trailerFile = TrailerPath(media); media.trailer = null; });
 
             root.Add(Heading("Trailer"));
             root.Add(Note("Plays once when a player presses play on your world page, then the strip moves on to the pictures. MP4 (H.264) or WebM, up to 95 MB."));
-            var trailer = new ObjectField("Video") { objectType = typeof(VideoClip), allowSceneObjects = false, value = media.trailer };
-            trailer.RegisterValueChangedCallback(evt => Change(() => media.trailer = evt.newValue as VideoClip, true));
-            root.Add(trailer);
+            string path = TrailerPath(media);
+            root.Add(new TextField("Video") { value = string.IsNullOrEmpty(path) ? "None" : Path.GetFileName(path), isReadOnly = true });
             VisualElement buttons = Row();
             buttons.style.justifyContent = Justify.FlexEnd;
             buttons.Add(Small("Choose file…", () =>
             {
-                VideoClip picked = ChooseVideo();
-                if (picked != null) Change(() => media.trailer = picked, true);
+                string picked = ChooseVideo();
+                if (picked != null) Change(() => media.trailerFile = picked, true);
             }));
-            if (media.trailer != null) buttons.Add(Small("Clear", () => Change(() => media.trailer = null, true)));
+            if (!string.IsNullOrEmpty(path)) buttons.Add(Small("Clear", () => Change(() => media.trailerFile = string.Empty, true)));
             root.Add(buttons);
-            string problem = TrailerProblem(media.trailer);
+            string problem = TrailerProblem(path);
             if (problem != null) root.Add(new HelpBox(problem, HelpBoxMessageType.Warning));
 
             root.Add(Heading("Gallery"));
@@ -58,26 +60,34 @@ namespace ParelVR.SDK.Worlds.UI
                 root.Add(new Button(() => Change(() => media.pictures.Add(null), true)) { text = "Add picture" });
         }
 
-        /// <summary>Why a trailer can't be sent (null when it can).</summary>
-        public static string TrailerProblem(VideoClip clip)
+        /// <summary>The trailer's file, relative to the project folder (empty when there is none).</summary>
+        public static string TrailerPath(ParelWorldMedia media)
         {
-            if (clip == null) return null;
-            string path = AssetDatabase.GetAssetPath(clip);
+            if (media == null) return string.Empty;
+            if (!string.IsNullOrEmpty(media.trailerFile)) return media.trailerFile;
+            return media.trailer != null ? AssetDatabase.GetAssetPath(media.trailer) : string.Empty;
+        }
+
+        /// <summary>Why a trailer can't be sent (null when it can, or when there is none).</summary>
+        public static string TrailerProblem(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
             string extension = Path.GetExtension(path).ToLowerInvariant();
             if (extension != ".mp4" && extension != ".webm") return "The trailer has to be an .mp4 or .webm file; this one is " + extension + ".";
-            if (File.Exists(path) && new FileInfo(path).Length > MaxTrailerBytes) return "The trailer is over 95 MB. Shorten it or export it smaller.";
+            if (!File.Exists(path)) return "The trailer file is missing (" + path + "). Choose it again.";
+            if (new FileInfo(path).Length > MaxTrailerBytes) return "The trailer is over 95 MB. Shorten it or export it smaller.";
             return null;
         }
 
-        private static VideoClip ChooseVideo()
+        private static string ChooseVideo()
         {
             string source = EditorUtility.OpenFilePanel("Choose a trailer", string.Empty, "mp4,webm");
             if (string.IsNullOrEmpty(source)) return null;
-            Directory.CreateDirectory(WorldPageImages.Folder);
-            string target = WorldPageImages.Folder + "/trailer" + Path.GetExtension(source).ToLowerInvariant();
+            Directory.CreateDirectory(TrailerFolder);
+            foreach (string old in Directory.GetFiles(TrailerFolder, "trailer.*")) File.Delete(old);
+            string target = TrailerFolder + "/trailer" + Path.GetExtension(source).ToLowerInvariant();
             File.Copy(source, target, true);
-            AssetDatabase.ImportAsset(target, ImportAssetOptions.ForceSynchronousImport);
-            return AssetDatabase.LoadAssetAtPath<VideoClip>(target);
+            return target;
         }
     }
 }

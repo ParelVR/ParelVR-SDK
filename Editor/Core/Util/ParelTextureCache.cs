@@ -10,15 +10,29 @@ namespace ParelVR.SDK.Core.Util
     public static class ParelTextureCache
     {
         private static readonly Dictionary<string, Texture2D> Cache = new Dictionary<string, Texture2D>();
-        private static readonly HashSet<string> InFlight = new HashSet<string>();
+        private static readonly Dictionary<string, List<Action<Texture2D>>> Waiting = new Dictionary<string, List<Action<Texture2D>>>();
 
+        /// <summary>
+        /// The picture when it is already here; otherwise null, and <paramref name="onLoaded"/> runs once it arrives.
+        /// Every caller waiting on the same picture is called.
+        /// </summary>
         public static Texture2D GetOrFetch(string url, Action<Texture2D> onLoaded)
         {
             string resolved = ResolveUrl(url);
             if (string.IsNullOrEmpty(resolved)) return null;
-            if (Cache.TryGetValue(resolved, out var cached)) return cached;
-            if (!InFlight.Contains(resolved)) _ = FetchAsync(resolved, onLoaded);
+            if (Cache.TryGetValue(resolved, out var cached) && cached != null) return cached;
+            bool fetching = Waiting.TryGetValue(resolved, out List<Action<Texture2D>> waiting);
+            if (!fetching) Waiting[resolved] = waiting = new List<Action<Texture2D>>();
+            if (onLoaded != null) waiting.Add(onLoaded);
+            if (!fetching) _ = FetchAsync(resolved);
             return null;
+        }
+
+        /// <summary>Forgets a picture that was replaced on the server under the same address, so it is fetched again.</summary>
+        public static void Forget(string url)
+        {
+            string resolved = ResolveUrl(url);
+            if (!string.IsNullOrEmpty(resolved)) Cache.Remove(resolved);
         }
 
         private static string ResolveUrl(string url)
@@ -33,9 +47,9 @@ namespace ParelVR.SDK.Core.Util
             return ParelEnvironment.BaseUrl + (url.StartsWith("/") ? url : "/" + url);
         }
 
-        private static async System.Threading.Tasks.Task FetchAsync(string url, Action<Texture2D> onLoaded)
+        private static async System.Threading.Tasks.Task FetchAsync(string url)
         {
-            InFlight.Add(url);
+            Texture2D texture = null;
             try
             {
                 using var request = UnityWebRequestTexture.GetTexture(url);
@@ -44,18 +58,22 @@ namespace ParelVR.SDK.Core.Util
 
                 if (request.result == UnityWebRequest.Result.Success)
                 {
-                    var texture = DownloadHandlerTexture.GetContent(request);
+                    texture = DownloadHandlerTexture.GetContent(request);
                     Cache[url] = texture;
-                    onLoaded?.Invoke(texture);
                 }
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[ParelVR SDK] Could not load thumbnail '{url}': {ex.Message}");
             }
-            finally
+
+            if (!Waiting.TryGetValue(url, out List<Action<Texture2D>> waiting)) return;
+            Waiting.Remove(url);
+            if (texture == null) return;
+            foreach (Action<Texture2D> callback in waiting)
             {
-                InFlight.Remove(url);
+                try { callback(texture); }
+                catch (Exception ex) { Debug.LogException(ex); }
             }
         }
     }

@@ -5,6 +5,10 @@
             <ui:Label text="Scene Setup" class="bk-card-title"/>
             <ui:Label text="This scene needs a World Descriptor and a Spawn Point before it can be published as a world." class="bk-hint" style="margin-top: 0; margin-bottom: 8px;"/>
             <ui:Button name="btn-setup-scene" text="Set Up Scene for World Publishing" class="bk-btn bk-btn-primary" style="margin-left: 0; margin-right: 0;"/>
+            <ui:VisualElement class="bk-row" style="margin-top: 10px;">
+                <ui:Label text="Making an avatar instead? This project is set to World Project (Settings &gt; Project Type)." class="bk-hint" style="margin-top: 0; flex-grow: 1; flex-shrink: 1; white-space: normal;"/>
+                <ui:Button name="btn-switch-to-avatar" text="Switch to Avatar Project" class="bk-btn" style="margin-right: 0;"/>
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="publish-container" style="display: none; flex-grow: 1;">
@@ -15,6 +19,13 @@
                     <ui:VisualElement class="bk-prop-value">
                         <ui:Label name="blueprint-id-label" text="Blueprint ID: None" class="bk-hint" style="margin-top: 4px; flex-grow: 1; flex-shrink: 1;"/>
                         <ui:Button name="btn-detach-blueprint" text="Detach Blueprint ID" class="bk-btn" style="display: none; margin-right: 0;"/>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="bk-prop">
+                    <ui:Label text="Visibility" class="bk-prop-label"/>
+                    <ui:VisualElement class="bk-prop-value">
+                        <ui:Label name="world-visibility" class="bk-hint" style="margin-top: 4px; flex-shrink: 1; white-space: normal;"/>
                     </ui:VisualElement>
                 </ui:VisualElement>
 
@@ -91,7 +102,7 @@
 
             <!-- Platforms -->
             <ui:Foldout text="Platforms" value="true" class="bk-section">
-                <ui:Label text="You build on PC. For Meta / Standalone VR, ParelVR converts shaders, textures and performance settings on its servers." class="bk-hint" style="margin-top: 0;"/>
+                <ui:Label name="platform-hint" class="bk-hint" style="margin-top: 0; white-space: normal;"/>
                 <ui:Toggle name="platform-pc" label="PC / PCVR" value="true"/>
                 <ui:Toggle name="platform-standalone" label="Meta / Standalone VR" value="true"/>
                 <ui:Label name="platform-status" class="bk-hint" style="white-space: normal;"/>

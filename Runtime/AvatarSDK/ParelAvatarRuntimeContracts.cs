@@ -62,6 +62,8 @@ namespace ParelVR.AvatarSDK
         MotionBone = 2,
         Rsp = 3,
         Other = 4,
+        World = 5,
+        Game = 6,
     }
 
     /// <summary>The type of an avatar parameter as the runtime knows it.</summary>
@@ -151,8 +153,8 @@ namespace ParelVR.AvatarSDK
             new Info { Name = "PreviewMode", Type = Kind.Int, Description = "1 while shown on a menu pedestal / preview, else 0." },
             new Info { Name = "Viseme", Type = Kind.Int, Description = "Current viseme 0-14 (sil, PP, FF, TH, DD, kk, CH, SS, nn, RR, aa, E, ih, oh, ou)." },
             new Info { Name = "Voice", Type = Kind.Float, Description = "Voice volume 0-1." },
-            new Info { Name = "GestureLeft", Type = Kind.Int, Description = "Left hand gesture 0-7 (Neutral, Fist, Open, Point, Victory, RockNRoll, Gun, ThumbsUp)." },
-            new Info { Name = "GestureRight", Type = Kind.Int, Description = "Right hand gesture 0-7." },
+            new Info { Name = "GestureLeft", Type = Kind.Int, Description = "Left hand gesture 0-7 (Neutral, Fist, Open, Point, Victory, RockNRoll, Gun, ThumbsUp); 8 and up are the avatar's custom gestures (Hands and Fingers)." },
+            new Info { Name = "GestureRight", Type = Kind.Int, Description = "Right hand gesture, as GestureLeft." },
             new Info { Name = "GestureLeftWeight", Type = Kind.Float, Description = "Left trigger 0-1." },
             new Info { Name = "GestureRightWeight", Type = Kind.Float, Description = "Right trigger 0-1." },
             new Info { Name = "AngularY", Type = Kind.Float, Description = "Turning speed in degrees per second." },

@@ -47,6 +47,9 @@ namespace ParelVR.SDK.Core.Auth
         public static string SavedLoginTotpToken { get; private set; } = string.Empty;
         public static string SavedLoginTotpUser { get; private set; } = string.Empty;
 
+        /// <summary>True while a sign-in (typed or saved) waits on its 2FA code.</summary>
+        public static bool HasPendingTotp => !string.IsNullOrEmpty(_totpIdentifier);
+
         public static async Task<AuthResponse> LoginAsync(string usernameOrEmail, string password, CancellationToken ct = default)
         {
             if (string.IsNullOrWhiteSpace(usernameOrEmail) || string.IsNullOrWhiteSpace(password))
@@ -165,12 +168,12 @@ namespace ParelVR.SDK.Core.Auth
             }
             catch (ParelApiException ex) when (ex.StatusCode == 0 || ex.StatusCode == 408 || ex.StatusCode == 429 || ex.StatusCode >= 500)
             {
-                Debug.LogWarning("[ParelVR SDK] Could not reach ParelVR to sign in with the saved sign-in (" + ex.Message + "). It is kept for next time.");
+                Debug.LogWarning("[ParelVR SDK] The saved sign-in could not be used just now: " + ex.Message + ". It is kept for next time.");
                 return false;
             }
             catch (ParelApiException ex)
             {
-                Debug.LogWarning("[ParelVR SDK] The saved sign-in was turned down (" + ex.Message + "). Sign in again.");
+                Debug.LogWarning("[ParelVR SDK] The saved sign-in was turned down: " + ex.Message + ". Sign in again.");
                 ParelSavedLogin.Clear();
                 return false;
             }

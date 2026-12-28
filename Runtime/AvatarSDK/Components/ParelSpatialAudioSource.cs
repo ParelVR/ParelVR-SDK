@@ -16,13 +16,13 @@ namespace ParelVR.AvatarSDK
 
         [Range(-24f, MaxGainDb), Tooltip("Volume boost in decibels.")]
         public float gain = 0f;
-        [Tooltip("Where the sound becomes inaudible (meters).")]
+        [Tooltip("Where the sound becomes inaudible (meters, at most 40).")]
         public float far = 40f;
         [Tooltip("Where the sound starts getting quieter (meters).")]
         public float near;
         [Tooltip("Size of the sound source (meters); sounds come from a volume rather than a point.")]
         public float volumetricRadius;
-        [Tooltip("Positional (3D) audio. Off = everyone hears it at the same volume.")]
+        [Tooltip("Positional (3D) audio. Off = flat for the wearer only; other players always hear avatar sounds positionally.")]
         public bool enableSpatialization = true;
         [Tooltip("Use the AudioSource's own volume curve instead of ParelVR's.")]
         public bool useAudioSourceVolumeCurve;

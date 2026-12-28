@@ -19,7 +19,8 @@ namespace ParelVR.AvatarSDK
         public static void EnsureRunning()
         {
             if (_instance != null || !Application.isPlaying) return;
-            var go = new GameObject("ParelVR Avatar Dynamics") { hideFlags = HideFlags.HideInHierarchy | HideFlags.DontSave };
+            // No DontSave: Unity keeps DontSave objects after Play Mode ends, so the runner outlived every Play session.
+            var go = new GameObject("ParelVR Avatar Dynamics") { hideFlags = HideFlags.HideInHierarchy };
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<ParelAvatarDynamicsRunner>();
         }

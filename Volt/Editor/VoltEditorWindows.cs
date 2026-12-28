@@ -98,10 +98,11 @@ public class #SCRIPTNAME# : VoltBehaviour
         [MenuItem("ParelVR SDK/Volt/Build && Upload", priority = 42)]
         public static void BuildAndUpload()
         {
-            // Uploading needs the signed-in session and the world's details, which live in the control panel's Worlds tab.
-            Type panel = Type.GetType("ParelVR.SDK.Core.ControlPanel.ParelControlPanel, ParelVR.SDK.Core");
-            if (panel != null) EditorWindow.GetWindow(panel).Show();
-            EditorUtility.DisplayDialog("Volt: Build & Upload", "Open the Worlds tab of the ParelVR control panel and press Publish. The scripts are compiled, built and uploaded together with the world.", "OK");
+            // Uploading needs the signed-in session and the world's details, which live in the control panel's Builder tab.
+            ParelVR.SDK.Core.ControlPanel.ParelControlPanel.ShowTab("Builder");
+            EditorUtility.DisplayDialog("Volt: Build & Upload",
+                "World scripts go up with their world. On the control panel's Builder tab, press Build & Publish: the scripts are compiled, " +
+                "built and uploaded together with the world.\n\nIf the Builder shows avatars, switch Settings > Project Type to World Project first.", "OK");
         }
 
         [MenuItem("ParelVR SDK/Volt/API Explorer", priority = 60)] private static void Api() => EditorWindow.GetWindow<VoltApiWindow>("Volt API").Show();

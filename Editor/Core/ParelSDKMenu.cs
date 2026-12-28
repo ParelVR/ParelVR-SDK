@@ -110,10 +110,12 @@ namespace ParelVR.SDK.Core
 
             string what = "This removes the ParelVR SDK from this project:\n\n" +
                           "  \u2022 the SDK package" + (embedded && packageFolder != null ? " (the folder " + ProjectRelative(packageFolder) + " is deleted)" : string.Empty) + "\n" +
-                          "  \u2022 its settings, sign-in and caches for this project\n" +
+                          "  \u2022 its settings and caches for this project\n" +
                           "  \u2022 its temporary build folders\n\n" +
                           "Your scenes, models and scripts are kept. SDK components in your scenes will show as missing scripts, and your own Volt scripts will " +
                           "no longer compile until the SDK is installed again. Finished builds in Builds/ParelVR are kept.\n\n" +
+                          "The SDK's sign-in is kept too: it is saved on this computer for all your projects. To forget it, cancel and use Sign Out " +
+                          "on the control panel's Authentication tab first.\n\n" +
                           "This cannot be undone.";
             if (!EditorUtility.DisplayDialog("Remove ParelVR SDK", what, "Remove SDK", "Cancel")) return;
             if (embedded && !EditorUtility.DisplayDialog("Remove ParelVR SDK",
@@ -283,10 +285,6 @@ namespace ParelVR.SDK.Core
             return full.StartsWith(project, StringComparison.OrdinalIgnoreCase) ? full.Substring(project.Length) : full;
         }
 
-        private static string TestAvatarsFolder()
-        {
-            string userProfile = System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile);
-            return Path.Combine(userProfile, "AppData", "LocalLow", "Parel LLC", "ParelVR", TestAvatarFolderName);
-        }
+        private static string TestAvatarsFolder() => Path.Combine(ParelGameFolders.PersistentData("Parel LLC", "ParelVR"), TestAvatarFolderName);
     }
 }

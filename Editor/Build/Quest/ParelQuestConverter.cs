@@ -427,6 +427,10 @@ namespace ParelVR.SDK.Build.Quest
             }
         }
 
+        /// <summary>A cubemap's face side from its source picture: a 6:1 strip of faces, else a 4:3 cross or a 2:1 panorama.</summary>
+        public static int CubeFaceSide(int width, int height) =>
+            Math.Max(1, Math.Max(width, height) >= 5 * Math.Min(width, height) ? Math.Min(width, height) : Math.Max(width, height) / 4);
+
         /// <summary>GPU memory of the texture on the headset at <paramref name="maxSize"/> (ASTC, mips included).</summary>
         private static long EstimateBytes(TextureImporter importer, int maxSize)
         {
@@ -435,10 +439,8 @@ namespace ParelVR.SDK.Build.Quest
             int faces = 1;
             if (importer.textureShape == TextureImporterShape.TextureCube)
             {
-                // A 6:1 strip or a 4:3 cross of faces: count one face's size six times.
                 faces = 6;
-                int side = Math.Max(w, h) >= 5 * Math.Min(w, h) ? Math.Min(w, h) : Math.Max(w, h) / 4;
-                w = h = Math.Max(1, side);
+                w = h = CubeFaceSide(w, h);
             }
             float scale = Math.Min(1f, (float)maxSize / Math.Max(w, h));
             return QuestBudgets.TextureBytes(Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale)), importer.mipmapEnabled, faces);

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using ParelVR.SDK.Core.Http;
+using UnityEditor;
 
 namespace ParelVR.SDK.Backend
 {
@@ -76,6 +77,47 @@ namespace ParelVR.SDK.Backend
         {
             return ParelApiClient.PutJsonAsync<QuestResponse>($"/api/parelvr/{kind}/{Uri.EscapeDataString(id)}/platforms",
                 new TargetsRequest { targets = targets ?? new List<string>() }, ct);
+        }
+
+        [Serializable]
+        private sealed class QuestSourceRequest
+        {
+            public string source;
+        }
+
+        private static string SentAtKey(string kind, string id) => $"ParelVR.SDK.QuestSourceSentAt:{kind}:{id}";
+        private static string DueKey(string kind, string id) => $"ParelVR.SDK.QuestSourceDue:{kind}:{id}";
+
+        /// <summary>
+        /// Which headset build players load first: "upload" (the creator's own) or "converted" (ParelVR's). The server's
+        /// record is what counts, so it is sent only for a record just made, when the creator picked after it was last sent
+        /// from this PC (<paramref name="chosenAt"/>), or when the last try failed. Returns a note for the creator when the
+        /// server did not take it, else null: the publish itself has gone through by then. A record made for someone else
+        /// (<paramref name="forOther"/>) is never published to again from here, so its note offers no retry.
+        /// </summary>
+        public static async Task<string> SetQuestSourceAsync(string kind, string id, string source, DateTime chosenAt, bool created, CancellationToken ct = default,
+                                                             bool forOther = false)
+        {
+            long.TryParse(EditorPrefs.GetString(SentAtKey(kind, id), string.Empty), out long sentAt);
+            if (!created && !EditorPrefs.GetBool(DueKey(kind, id), false) && chosenAt.Ticks <= sentAt) return null;
+            try
+            {
+                await ParelApiClient.PutJsonAsync<QuestResponse>($"/api/parelvr/{kind}/{Uri.EscapeDataString(id)}/quest-source",
+                    new QuestSourceRequest { source = source }, ct);
+                EditorPrefs.SetString(SentAtKey(kind, id), DateTime.UtcNow.Ticks.ToString());
+                EditorPrefs.DeleteKey(DueKey(kind, id));
+                return null;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception e)
+            {
+                UnityEngine.Debug.LogWarning($"[ParelQuestApiClient] The Meta / Standalone VR choice ({source}) wasn't saved: {e.Message}");
+                // A server without the route would refuse it again; it loads the creator's upload first, as "upload" asks.
+                if (e is ParelApiException missing && missing.StatusCode == 404)
+                    return source == "upload" ? null : "Your Meta / Standalone VR choice can't be saved yet, so headset players may get the other version.";
+                EditorPrefs.SetBool(DueKey(kind, id), true);
+                return "Your Meta / Standalone VR choice wasn't saved, so headset players may get the other version." + (forOther ? "" : " Publish again to fix it.");
+            }
         }
 
         public static Task<QuestResponse> GetStatusAsync(string kind, string id, CancellationToken ct = default)

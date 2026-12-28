@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Threading;
 using System.Threading.Tasks;
 using ParelVR.SDK.Core.Http;
 using ParelVR.SDK.Core.Settings;
@@ -235,49 +234,40 @@ namespace ParelVR.SDK.Core.Auth
         /// Asks the server whether the session is still good. False when it ended (the session is then cleared);
         /// true when it is good or the server could not be reached, since a network problem is no reason to sign out.
         /// </summary>
-        public static Task<bool> ValidateAsync(bool force = false, CancellationToken ct = default)
+        public static Task<bool> ValidateAsync(bool force = false)
         {
             if (!IsLoggedIn) return Task.FromResult(false);
             if (!force && _validatedTicket == SessionTicket && (DateTime.UtcNow - _validatedAt).TotalSeconds < RecheckSeconds)
                 return Task.FromResult(true);
-            return _validating ??= ValidateNowAsync(ct);
+            return _validating ??= ValidateNowAsync();
         }
 
-        private static async Task<bool> ValidateNowAsync(CancellationToken ct)
+        // One check is shared by everyone who asks while it runs, so it takes no caller's cancellation.
+        private static async Task<bool> ValidateNowAsync()
         {
             string ticket = SessionTicket;
             await Task.Yield(); // never completes inside ValidateAsync, which keeps the task while it runs
             try
             {
-                await ParelApiClient.GetRawAsync("/api/auth/profile", ct); // signs back in and asks again on a refused ticket
+                await ParelApiClient.GetRawAsync("/api/auth/profile"); // signs back in and asks again on a refused ticket
                 _validatedTicket = SessionTicket;
                 _validatedAt = DateTime.UtcNow;
                 return IsLoggedIn;
             }
-            catch (ParelApiException ex) when (ex.StatusCode == 0 || ex.StatusCode == 429 || ex.StatusCode >= 500)
+            catch (ParelApiException ex) when (ex.StatusCode != 401)
             {
+                // Only a refused ticket means the session ended. A busy server, a network problem or an answer the SDK
+                // does not know says nothing about it.
                 return IsLoggedIn;
             }
             catch (ParelApiException)
             {
                 return await RecoverAsync(ticket, "Your ParelVR session has ended. Sign in again in the ParelVR control panel.");
             }
-            catch (OperationCanceledException)
-            {
-                return IsLoggedIn;
-            }
             finally
             {
                 _validating = null;
             }
-        }
-
-        /// <summary>Before a long build and upload: throws when there is no good session, so the work never starts for nothing.</summary>
-        public static async Task EnsureValidAsync(CancellationToken ct = default)
-        {
-            if (!IsLoggedIn) await ParelAuth.TrySavedLoginAsync(ct);
-            if (!IsLoggedIn || !await ValidateAsync(true, ct))
-                throw new ParelApiException("You are not signed in to ParelVR (the session ended). Sign in again in the control panel, then publish.", 401);
         }
 
         private static void ClearInternal(string reason)

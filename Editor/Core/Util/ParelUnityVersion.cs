@@ -8,7 +8,7 @@ namespace ParelVR.SDK.Core.Util
     [InitializeOnLoad]
     public static class ParelUnityVersion
     {
-        public const string Recommended = "6000.4.11f1";
+        public const string Recommended = "6000.7.1f1";
 
         private const string WarnedKey = "ParelVR.SDK.UnityVersionWarned";
 
@@ -23,7 +23,7 @@ namespace ParelVR.SDK.Core.Util
         /// <summary>True when this editor is older than <see cref="Recommended"/>.</summary>
         public static bool IsOlderThanRecommended => Compare(Application.unityVersion, Recommended) < 0;
 
-        // Compares versions like 6000.4.11f1: year, minor, patch, then a < b < f < p, then build number.
+        // Compares versions like 6000.7.1f1: year, minor, patch, then a < b < f < p, then build number.
         private static int Compare(string a, string b)
         {
             long ka = Key(a), kb = Key(b);

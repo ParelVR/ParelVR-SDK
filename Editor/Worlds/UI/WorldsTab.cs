@@ -12,6 +12,7 @@ using ParelVR.SDK.Core.ControlPanel;
 using ParelVR.SDK.Core.Settings;
 using ParelVR.SDK.Core.Auth;
 using ParelVR.SDK.Core.Http;
+using ParelVR.SDK.Core.Util;
 using ParelVR.SDK.Worlds.Components;
 using ParelVR.SDK.Worlds.Validation;
 using UnityEditor;
@@ -36,11 +37,14 @@ namespace ParelVR.SDK.Worlds.UI
         private VisualElement _publishContainer;
         private Label _publishTitle;
         private Label _blueprintIdLabel;
+        private Label _visibilityLabel;
         private Button _btnDetachBlueprint;
         private TextField _worldName;
         private TextField _worldDesc;
         /// <summary>Every ParelVR lobby holds the same number of players; creators cannot change it.</summary>
         private const int LobbyCapacity = 50;
+        private const int MaxThumbnailBytes = 8 * 1024 * 1024;
+        private const string PublicStatus = "public";
 
         private Toggle _worldAllowDebug;
         private TextField _worldTagInput;
@@ -78,6 +82,11 @@ namespace ParelVR.SDK.Worlds.UI
         // --- State ---
         private ParelWorldDescriptor _currentDescriptor;
         private byte[] _pendingThumbnailBytes;
+        private Texture2D _pendingThumbnailTexture;
+        private string _formBlueprintId;
+        private string _existingReleaseStatus;
+        private bool _blueprintMissing;
+        private bool _detailsLoaded;
         private CancellationTokenSource _uploadCts;
         private List<string> _currentTags = new List<string>();
 
@@ -104,6 +113,9 @@ namespace ParelVR.SDK.Worlds.UI
             _publishContainer = tree.Q<VisualElement>("publish-container");
             _publishTitle = tree.Q<Label>("publish-title");
             _blueprintIdLabel = tree.Q<Label>("blueprint-id-label");
+            _visibilityLabel = tree.Q<Label>("world-visibility");
+            Button switchToAvatar = tree.Q<Button>("btn-switch-to-avatar");
+            if (switchToAvatar != null) switchToAvatar.clicked += () => ParelModeManager.SetMode(ParelProjectType.Avatar);
             _btnDetachBlueprint = tree.Q<Button>("btn-detach-blueprint");
             if (_btnDetachBlueprint != null) _btnDetachBlueprint.clicked += DetachBlueprint;
             _worldName = tree.Q<TextField>("world-name");
@@ -128,6 +140,8 @@ namespace ParelVR.SDK.Worlds.UI
             _platformPc = tree.Q<Toggle>("platform-pc");
             _platformStandalone = tree.Q<Toggle>("platform-standalone");
             _platformStatus = tree.Q<Label>("platform-status");
+            Label platformHint = tree.Q<Label>("platform-hint");
+            if (platformHint != null) platformHint.text = ParelQuestBuildMode.PlatformsHint;
             _platformPc?.RegisterValueChangedCallback(_ => RenderPlatformStatus());
             _platformStandalone?.RegisterValueChangedCallback(_ => RenderPlatformStatus());
             // Automatic (background build) or Manual (switch to Android and publish), and the background build's CPU limit.
@@ -219,33 +233,39 @@ namespace ParelVR.SDK.Worlds.UI
             if (!BuildPipeline.IsBuildTargetSupported(group, target))
             {
                 EditorUtility.DisplayDialog("Windows Build Support Missing",
-                    "Worlds are built on PC, and this Unity Editor has no Windows build support.\n\n" +
-                    "Add it in Unity Hub > Installs > this version > Add Modules, then publish again.", "OK");
+                    "Worlds are built for Windows (the version every PC player loads, on Linux too), and this Unity Editor has no Windows build support.\n\n" +
+                    "Add it in Unity Hub > Installs > this version > Add Modules > Windows Build Support, restart Unity, then publish again.", "OK");
                 return false;
             }
-            if (EditorUtility.DisplayDialog("Switch to PC",
-                    $"This project is set to build for {EditorUserBuildSettings.activeBuildTarget}. Worlds are built on PC; the Meta / Standalone VR " +
-                    "version is built on this PC too, in the background, without switching the project.\n\nSwitch the project to Windows? Unity reimports the project's assets, which can take a while. Publish again when it's done.",
+            if (EditorUtility.DisplayDialog("Switch to Windows",
+                    $"This project is set to build for {EditorUserBuildSettings.activeBuildTarget}. Worlds are built for Windows: it is the version every PC player loads, on Linux too. " +
+                    "The Meta / Standalone VR version is built on this PC as well, in the background, without switching the project.\n\nSwitch the project to Windows? Unity reimports the project's assets, which can take a while. Publish again when it's done.",
                     "Switch", "Cancel"))
                 EditorUserBuildSettings.SwitchActiveBuildTargetAsync(group, target);
             return false;
         }
 
-        private List<string> SelectedTargets() => ParelPlatformTargets.From(_platformPc == null || _platformPc.value, _platformStandalone != null && _platformStandalone.value);
+        private List<string> SelectedTargets()
+        {
+            bool standalone = _platformStandalone != null && _platformStandalone.value;
+            return ParelPlatformTargets.From(_platformPc == null || _platformPc.value || ParelQuestBuildMode.NeedsPc(standalone), standalone);
+        }
 
         /// <summary>The line under the platform toggles: where the standalone version is at, or what turning it on does.</summary>
         private void RenderPlatformStatus()
         {
+            bool standalone = _platformStandalone != null && _platformStandalone.value;
+            ParelQuestBuildMode.HoldPc(_platformPc, standalone);
             if (_platformStatus == null) return;
             bool pc = _platformPc == null || _platformPc.value;
-            bool standalone = _platformStandalone != null && _platformStandalone.value;
             string text;
             bool questBad = false;
             if (!pc && !standalone) text = "Pick at least one platform.";
+            else if (ParelQuestBuildMode.ConvertedStatus(standalone) is string converted) text = converted;
             else if (ParelQuestBuildMode.ManualStatus("world", pc, standalone) is string manual) text = manual;
             else if (!standalone) text = "Meta / Standalone VR players won't be able to join this world.";
             else text = ParelQuestLocalBuild.StatusLine(ParelQuestSource.WorldKind, SceneManager.GetActiveScene().path, out questBad);
-            if (!WorldBuilder.EditorOnPc && !ParelQuestBuildMode.BuildsHere) text += "\nThis project is set to " + EditorUserBuildSettings.activeBuildTarget + "; publishing switches it back to Windows.";
+            if (!WorldBuilder.EditorOnPc && !ParelQuestBuildMode.BuildsHere) text += "\nThis project is set to " + EditorUserBuildSettings.activeBuildTarget + "; publishing asks to switch it to Windows first.";
             _platformStatus.text = text;
             _platformStatus.EnableInClassList("bk-text-bad", (!pc && !standalone) || (questBad && standalone));
         }
@@ -302,10 +322,19 @@ namespace ParelVR.SDK.Worlds.UI
                 _setupContainer.style.display = DisplayStyle.None;
                 _publishContainer.style.display = DisplayStyle.Flex;
 
-                // Only wipe out the form if we are detecting a NEW descriptor 
-                // (e.g. switching scenes or first setup)
-                bool isNewDescriptor = (_currentDescriptor != newDescriptor);
+                // The form is filled again for another scene's descriptor and when this one is pointed at another world
+                // (Use in This Scene). Detaching keeps what is typed: the next publish makes a new world from it.
+                string blueprint = newDescriptor.blueprintId ?? string.Empty;
+                bool sameDescriptor = _currentDescriptor == newDescriptor;
+                bool detached = sameDescriptor && blueprint.Length == 0 && !string.IsNullOrEmpty(_formBlueprintId);
+                bool isNewDescriptor = !sameDescriptor || (blueprint != (_formBlueprintId ?? string.Empty) && !detached);
+                if (detached)
+                {
+                    _existingReleaseStatus = null;
+                    _blueprintMissing = false;
+                }
                 _currentDescriptor = newDescriptor;
+                _formBlueprintId = blueprint;
                 if (_btnDetachBlueprint != null)
                     _btnDetachBlueprint.style.display = string.IsNullOrEmpty(newDescriptor.blueprintId) ? DisplayStyle.None : DisplayStyle.Flex;
                 ShowBuild(true);
@@ -314,6 +343,7 @@ namespace ParelVR.SDK.Worlds.UI
                     _creditsSection.OnShown();
                     _monetizationSection.OnShown();
                     _mediaSection.OnShown();
+                    ResetForm();
                 }
 
                 if (string.IsNullOrEmpty(_currentDescriptor.blueprintId))
@@ -322,43 +352,71 @@ namespace ParelVR.SDK.Worlds.UI
                     _blueprintIdLabel.text = "Blueprint ID: None (will be assigned on publish)";
                     _btnBuildPublish.text = "Build & Publish New World";
                     if (_btnSaveDetails != null) _btnSaveDetails.style.display = DisplayStyle.None;
-
-                    if (isNewDescriptor)
-                    {
-                        _worldName.value = "";
-                        _worldDesc.value = "";
-                        _worldAllowDebug.value = false;
-                        _currentTags.Clear();
-                        RenderTags();
-                        ClearWarnings();
-                        ResetPlatforms();
-                        _pendingThumbnailBytes = null;
-                        if (_thumbnailPreview != null) _thumbnailPreview.image = null;
-                    }
                 }
                 else
                 {
                     _publishTitle.text = "Update Existing World";
-                    _blueprintIdLabel.text = $"Blueprint ID: {_currentDescriptor.blueprintId}";
+                    _blueprintIdLabel.text = _blueprintMissing
+                        ? $"Blueprint ID: {_currentDescriptor.blueprintId} -- not among your uploaded worlds. If it was deleted, publishing creates a new world."
+                        : $"Blueprint ID: {_currentDescriptor.blueprintId}";
                     _btnBuildPublish.text = "Build & Update World";
                     if (_btnSaveDetails != null) _btnSaveDetails.style.display = DisplayStyle.Flex;
-
-                    if (isNewDescriptor)
-                    {
-                        _worldName.value = "";
-                        _worldDesc.value = "";
-                        _worldAllowDebug.value = false;
-                        _currentTags.Clear();
-                        RenderTags();
-                        ClearWarnings();
-                        ResetPlatforms();
-                        _pendingThumbnailBytes = null;
-                        if (_thumbnailPreview != null) _thumbnailPreview.image = null;
-                        _ = FetchExistingWorldDataAsync(_currentDescriptor.blueprintId);
-                    }
+                    if (isNewDescriptor) _ = FetchExistingWorldDataAsync(_currentDescriptor.blueprintId);
                 }
+                RenderVisibility();
                 ApplyForOther();
             }
+        }
+
+        private void ResetForm()
+        {
+            _worldName.value = "";
+            _worldDesc.value = "";
+            _worldAllowDebug.value = false;
+            _currentTags.Clear();
+            RenderTags();
+            ClearWarnings();
+            ResetPlatforms();
+            ClearPendingThumbnail();
+            _existingReleaseStatus = null;
+            _blueprintMissing = false;
+            _detailsLoaded = false;
+        }
+
+        /// <summary>The Visibility line: a new world goes up public, an update keeps what the world has.</summary>
+        private void RenderVisibility()
+        {
+            if (_visibilityLabel == null || _currentDescriptor == null) return;
+            if (string.IsNullOrEmpty(_currentDescriptor.blueprintId))
+                _visibilityLabel.text = "Public: anyone can find and visit the world as soon as it is published.";
+            else if (string.IsNullOrEmpty(_existingReleaseStatus))
+                _visibilityLabel.text = "Updating the world keeps the visibility it has.";
+            else
+                _visibilityLabel.text = System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(_existingReleaseStatus) + ". Updating the world keeps it.";
+        }
+
+        /// <summary>What a publish sends as the world's visibility: public for a new world, what the world has for an update.</summary>
+        private string ReleaseStatusFor(string blueprintId) =>
+            string.IsNullOrEmpty(blueprintId) || string.IsNullOrEmpty(_existingReleaseStatus) ? PublicStatus : _existingReleaseStatus;
+
+        /// <summary>
+        /// An update sends the whole form, so the form has to hold the world's details first. Without them, saving would
+        /// replace its description, tags, content warnings and visibility with an empty form's. False when the creator
+        /// has to look at the form again (or the details can't be had).
+        /// </summary>
+        private async Task<bool> EnsureDetailsLoadedAsync(string title)
+        {
+            string blueprintId = _currentDescriptor.blueprintId;
+            if (string.IsNullOrEmpty(blueprintId) || _detailsLoaded) return true;
+
+            await FetchExistingWorldDataAsync(blueprintId);
+            if (_currentDescriptor == null || _currentDescriptor.blueprintId != blueprintId) return false; // the scene changed meanwhile
+            if (_blueprintMissing) return true;
+            EditorUtility.DisplayDialog(title, _detailsLoaded
+                ? "This world's details had not loaded from ParelVR yet. They are in the form now: check them, then try again."
+                : "This world's details couldn't be loaded from ParelVR. Saving now would replace its description, tags, content warnings and " +
+                  "visibility with what the form shows, so nothing was sent. Check your connection and try again.", "OK");
+            return false;
         }
 
         /// <summary>
@@ -388,8 +446,7 @@ namespace ParelVR.SDK.Worlds.UI
 
         private void ResetPlatforms()
         {
-            _platformPc?.SetValueWithoutNotify(true);
-            _platformStandalone?.SetValueWithoutNotify(true);
+            ParelQuestBuildMode.ShowPlatforms(_platformPc, _platformStandalone, true, true);
             RenderPlatformStatus();
         }
 
@@ -509,35 +566,44 @@ namespace ParelVR.SDK.Worlds.UI
             try
             {
                 var myWorlds = await WorldApiClient.GetMyWorldsAsync();
+                // The scene may have been switched or detached while the answer was on its way.
+                if (_currentDescriptor == null || _currentDescriptor.blueprintId != blueprintId) return;
                 var world = myWorlds.Find(w => w.id == blueprintId);
-                if (world != null)
+                _detailsLoaded = true;
+                _blueprintMissing = world == null;
+                if (world == null)
                 {
-                    _worldName.value = world.name;
-                    _worldDesc.value = world.description ?? "";
-                    
-                    _worldAllowDebug.value = world.allowDebugging;
-                    
-                    if (world.tags != null)
-                    {
-                        _currentTags = new List<string>(world.tags);
-                        RenderTags();
-                    }
-                    
-                    ClearWarnings();
-                    if (world.contentWarnings != null)
-                    {
-                        var warningsLower = world.contentWarnings.Select(w => w.ToLowerInvariant()).ToList();
-                        if (warningsLower.Contains("sexually suggestive")) _warningSexual.value = true;
-                        if (warningsLower.Contains("adult languages and themes")) _warningAdult.value = true;
-                        if (warningsLower.Contains("graphic violence")) _warningViolence.value = true;
-                        if (warningsLower.Contains("excessive gore")) _warningGore.value = true;
-                        if (warningsLower.Contains("extreme horror")) _warningHorror.value = true;
-                    }
-
-                    _platformPc?.SetValueWithoutNotify(ParelPlatformTargets.Has(world.targetPlatforms, ParelPlatformTargets.Pc));
-                    _platformStandalone?.SetValueWithoutNotify(ParelPlatformTargets.Has(world.targetPlatforms, ParelPlatformTargets.Standalone));
-                    RenderPlatformStatus();
+                    RefreshState();
+                    return;
                 }
+
+                _existingReleaseStatus = world.releaseStatus;
+                RenderVisibility();
+                ShowUploadedThumbnail(world.thumbnailUrl, blueprintId);
+                _worldName.value = world.name;
+                _worldDesc.value = world.description ?? "";
+                _worldAllowDebug.value = world.allowDebugging;
+
+                if (world.tags != null)
+                {
+                    _currentTags = new List<string>(world.tags);
+                    RenderTags();
+                }
+
+                ClearWarnings();
+                if (world.contentWarnings != null)
+                {
+                    var warningsLower = world.contentWarnings.Select(w => w.ToLowerInvariant()).ToList();
+                    if (warningsLower.Contains("sexually suggestive")) _warningSexual.value = true;
+                    if (warningsLower.Contains("adult languages and themes")) _warningAdult.value = true;
+                    if (warningsLower.Contains("graphic violence")) _warningViolence.value = true;
+                    if (warningsLower.Contains("excessive gore")) _warningGore.value = true;
+                    if (warningsLower.Contains("extreme horror")) _warningHorror.value = true;
+                }
+
+                ParelQuestBuildMode.ShowPlatforms(_platformPc, _platformStandalone, ParelPlatformTargets.Has(world.targetPlatforms, ParelPlatformTargets.Pc),
+                    ParelPlatformTargets.Has(world.targetPlatforms, ParelPlatformTargets.Standalone));
+                RenderPlatformStatus();
             }
             catch (Exception ex)
             {
@@ -552,43 +618,72 @@ namespace ParelVR.SDK.Worlds.UI
         private void CaptureThumbnail()
         {
             Texture2D tex = ThumbnailCapturer.CaptureSceneView(800, 600);
-            if (tex != null)
+            if (tex == null)
             {
-                _thumbnailPreview.image = tex;
-                _pendingThumbnailBytes = tex.EncodeToJPG(85);
+                EditorUtility.DisplayDialog("Thumbnail", "Open a Scene View and frame the world the way you want the picture first.", "OK");
+                return;
             }
-            else
-            {
-                EditorUtility.DisplayDialog("Error",
-                    "Could not capture Scene View. Ensure a Scene View is open.", "OK");
-            }
+            SetPendingThumbnail(tex, tex.EncodeToJPG(85));
         }
 
         private void SelectCustomThumbnail()
         {
-            string path = EditorUtility.OpenFilePanel("Select Custom Thumbnail", "", "png,jpg,jpeg");
-            if (!string.IsNullOrEmpty(path))
+            string path = EditorUtility.OpenFilePanel("Choose Thumbnail", "", "png,jpg,jpeg");
+            if (string.IsNullOrEmpty(path)) return;
+            try
             {
-                try
+                byte[] bytes = File.ReadAllBytes(path);
+                bool jpeg = bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+                var tex = new Texture2D(2, 2);
+                if (!tex.LoadImage(bytes))
                 {
-                    byte[] fileBytes = File.ReadAllBytes(path);
-                    Texture2D tex = new Texture2D(2, 2);
-                    if (tex.LoadImage(fileBytes))
-                    {
-                        _thumbnailPreview.image = tex;
-                        // Use the original bytes directly without re-encoding to save quality
-                        _pendingThumbnailBytes = fileBytes;
-                    }
-                    else
-                    {
-                        EditorUtility.DisplayDialog("Error", "Selected file could not be loaded as an image.", "OK");
-                    }
+                    UnityEngine.Object.DestroyImmediate(tex);
+                    EditorUtility.DisplayDialog("Thumbnail", "That file isn't a PNG or JPEG image.", "OK");
+                    return;
                 }
-                catch (Exception ex)
-                {
-                    EditorUtility.DisplayDialog("Error", $"Failed to read file:\n{ex.Message}", "OK");
-                }
+                // The world's picture is stored as a JPEG: a JPEG file goes up as it is, a PNG or a very large file is converted.
+                if (!jpeg || bytes.Length > MaxThumbnailBytes) bytes = tex.EncodeToJPG(90);
+                SetPendingThumbnail(tex, bytes);
             }
+            catch (Exception ex)
+            {
+                EditorUtility.DisplayDialog("Thumbnail", "Couldn't read that file:\n" + ex.Message, "OK");
+            }
+        }
+
+        private void SetPendingThumbnail(Texture2D texture, byte[] jpeg)
+        {
+            if (_pendingThumbnailTexture != null) UnityEngine.Object.DestroyImmediate(_pendingThumbnailTexture);
+            _pendingThumbnailTexture = texture;
+            _pendingThumbnailBytes = jpeg;
+            _thumbnailPreview.image = texture;
+        }
+
+        private void ClearPendingThumbnail()
+        {
+            if (_pendingThumbnailTexture != null) UnityEngine.Object.DestroyImmediate(_pendingThumbnailTexture);
+            _pendingThumbnailTexture = null;
+            _pendingThumbnailBytes = null;
+            if (_thumbnailPreview != null) _thumbnailPreview.image = null;
+        }
+
+        private static async Task UploadThumbnailAsync(string worldId, byte[] jpeg, CancellationToken ct)
+        {
+            WorldResponse answer = await WorldApiClient.UploadImageAsync(worldId, jpeg, ct);
+            // The picture's address can stay the same; the Content Manager must not keep showing the old one.
+            ParelTextureCache.Forget(answer?.world?.thumbnailUrl);
+        }
+
+        /// <summary>Shows the picture the world already has, until one is captured or picked here.</summary>
+        private void ShowUploadedThumbnail(string url, string blueprintId)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            Action<Texture2D> show = texture =>
+            {
+                bool sameWorld = _currentDescriptor != null && _currentDescriptor.blueprintId == blueprintId;
+                if (texture != null && sameWorld && _pendingThumbnailTexture == null && _thumbnailPreview != null) _thumbnailPreview.image = texture;
+            };
+            show(ParelTextureCache.GetOrFetch(url, show));
         }
 
         // ─────────────────────────────────────────────────────────────────
@@ -676,9 +771,10 @@ namespace ParelVR.SDK.Worlds.UI
         private async Task SaveDetailsAsync()
         {
             if (_currentDescriptor == null || string.IsNullOrEmpty(_currentDescriptor.blueprintId)) return;
+            if (!await EnsureDetailsLoadedAsync("Save Details")) return;
             if (string.IsNullOrWhiteSpace(_worldName.value))
             {
-                EditorUtility.DisplayDialog("Error", "World Name is required.", "OK");
+                EditorUtility.DisplayDialog("Save Details", "Give your world a name first.", "OK");
                 return;
             }
             _btnBuildPublish.SetEnabled(false);
@@ -696,7 +792,7 @@ namespace ParelVR.SDK.Worlds.UI
                     name = _worldName.value,
                     description = _worldDesc.value,
                     authorName = ParelSession.Username ?? "Unknown",
-                    releaseStatus = "public",
+                    releaseStatus = ReleaseStatusFor(blueprintId),
                     tags = new List<string>(_currentTags),
                     recommendedCapacity = LobbyCapacity,
                     maximumCapacity = LobbyCapacity,
@@ -715,7 +811,7 @@ namespace ParelVR.SDK.Worlds.UI
                 {
                     _progressBar.value = 75;
                     _progressStatus.text = "Uploading thumbnail...";
-                    await WorldApiClient.UploadImageAsync(blueprintId, _pendingThumbnailBytes);
+                    await UploadThumbnailAsync(blueprintId, _pendingThumbnailBytes, CancellationToken.None);
                     _pendingThumbnailBytes = null;
                 }
                 _progressBar.value = 100;
@@ -738,9 +834,12 @@ namespace ParelVR.SDK.Worlds.UI
         {
             if (_currentDescriptor == null) return;
 
+            // Upload for someone else makes a new world on their account: this scene's world is not sent anything.
+            bool updatesOwnWorld = _forOther == null || !_forOther.Enabled;
+            if (updatesOwnWorld && !await EnsureDetailsLoadedAsync("Build & Publish")) return;
             if (string.IsNullOrWhiteSpace(_worldName.value))
             {
-                EditorUtility.DisplayDialog("Error", "World Name is required.", "OK");
+                EditorUtility.DisplayDialog("Build & Publish", "Give your world a name first.", "OK");
                 return;
             }
 
@@ -762,6 +861,8 @@ namespace ParelVR.SDK.Worlds.UI
                 return;
             }
             if (!androidHere && !EnsureEditorOnPc()) return;
+            // Converted: the server makes the headset version from the PC build; nothing is built here for it.
+            if (ParelQuestBuildMode.Converted) forStandalone = false;
             // Manual on PC: only the PC version goes up now; the headset version is published from Android.
             bool manualLater = !androidHere && !forOther && forStandalone && ParelQuestBuildMode.Manual;
             if (manualLater) forStandalone = false;
@@ -820,6 +921,8 @@ namespace ParelVR.SDK.Worlds.UI
             _uploadCts = new CancellationTokenSource();
             var publishTimer = System.Diagnostics.Stopwatch.StartNew();
             string thumbnailNote = null;
+            string pageNote = null;
+            string sourceNote = null;
             Scene publishScene = SceneManager.GetActiveScene();
             Debug.Log($"[PublishDiag] start scene='{publishScene.path}' name='{publishScene.name}' " +
                       $"playing={Application.isPlaying} loadedScenes={SceneManager.sceneCount}");
@@ -842,7 +945,7 @@ namespace ParelVR.SDK.Worlds.UI
                     name = _worldName.value,
                     description = _worldDesc.value,
                     authorName = ParelSession.Username ?? "Unknown",
-                    releaseStatus = "public",
+                    releaseStatus = ReleaseStatusFor(blueprintId),
                     tags = new List<string>(_currentTags),
                     recommendedCapacity = LobbyCapacity,
                     maximumCapacity = LobbyCapacity,
@@ -862,15 +965,22 @@ namespace ParelVR.SDK.Worlds.UI
                     Debug.LogWarning($"[WorldsTab] {deleted.Message} Publishing as a new world.");
                     blueprintId = string.Empty;
                     request.blueprintId = string.Empty;
+                    request.releaseStatus = PublicStatus;
                     worldRecord = await WorldApiClient.CreateWorldAsync(request, _uploadCts.Token);
                 }
                 if (worldRecord == null)
                     throw new Exception("Failed to create/update world profile.");
 
                 // ── 3. Save blueprintId to descriptor (if new) ──
-                if (string.IsNullOrEmpty(blueprintId))
+                bool created = string.IsNullOrEmpty(blueprintId);
+                if (created)
                 {
                     _currentDescriptor.blueprintId = worldRecord.id;
+                    // The form already holds this world's details: it is the one just made from them.
+                    _formBlueprintId = worldRecord.id;
+                    _existingReleaseStatus = worldRecord.releaseStatus;
+                    _blueprintMissing = false;
+                    _detailsLoaded = true;
                     EditorUtility.SetDirty(_currentDescriptor);
                     UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
                         SceneManager.GetActiveScene());
@@ -882,6 +992,9 @@ namespace ParelVR.SDK.Worlds.UI
 
                 // A platform left out stops being offered (the server keeps its last build aside).
                 await ParelQuestApiClient.SetTargetsAsync(ParelQuestApiClient.Worlds, blueprintId, targets, _uploadCts.Token);
+                if (targets.Contains(ParelPlatformTargets.Standalone))
+                    sourceNote = await ParelQuestApiClient.SetQuestSourceAsync(ParelQuestApiClient.Worlds, blueprintId, ParelQuestBuildMode.SourceName,
+                        ParelQuestBuildMode.SourceChosenAt, created, _uploadCts.Token);
 
                 // ── 3b. Credits, shop theme and monetization ──
                 _progressStatus.text = "Saving credits and store...";
@@ -893,12 +1006,13 @@ namespace ParelVR.SDK.Worlds.UI
                 catch (OperationCanceledException) { throw; }
                 catch (Exception pageError)
                 {
-                    // The world itself still publishes; the page can be sent again with the next publish.
-                    Debug.LogWarning($"[WorldsTab] Credits / store were not saved: {pageError.Message}");
+                    // The world itself still publishes; the page can be sent again with Save Details or the next publish.
+                    pageNote = "The credits and store weren't saved (" + pageError.Message + "). Use Save Details to send them again.";
+                    Debug.LogWarning("[WorldsTab] " + pageNote);
                 }
 
                 // ── 4. Build AssetBundle ──
-                _progressStatus.text = "Building AssetBundle (this may take a while)...";
+                _progressStatus.text = "Building the world (this may take a while)...";
                 _progressBar.value = 20;
 
                 // One PC build. With Meta / Standalone VR on, what it was built from goes to the background Android project,
@@ -926,8 +1040,7 @@ namespace ParelVR.SDK.Worlds.UI
                     _progressBar.value = 50;
                     try
                     {
-                        await WorldApiClient.UploadImageAsync(
-                            blueprintId, _pendingThumbnailBytes, _uploadCts.Token);
+                        await UploadThumbnailAsync(blueprintId, _pendingThumbnailBytes, _uploadCts.Token);
                         _pendingThumbnailBytes = null;
                     }
                     catch (OperationCanceledException) { throw; }
@@ -999,8 +1112,12 @@ namespace ParelVR.SDK.Worlds.UI
                     : questUp ? $"World '{worldRecord.name}' published for Meta / Standalone VR."
                     : $"World '{worldRecord.name}' saved.";
                 if (questNote != null) message += "\n\n" + questNote;
+                if (pageNote != null) message += "\n\n" + pageNote;
+                if (sourceNote != null) message += "\n\n" + sourceNote;
+                if (ParelQuestBuildMode.NeedsPc(targets.Contains(ParelPlatformTargets.Standalone)))
+                    message += "\n\n" + ParelQuestBuildMode.ConvertedPublishNote;
                 if (thumbnailNote != null) message += "\n\n" + thumbnailNote;
-                EditorUtility.DisplayDialog("Success", message, "OK");
+                EditorUtility.DisplayDialog(forPc || questUp ? "World Published" : "World Saved", message, "OK");
             }
             catch (OperationCanceledException)
             {
@@ -1050,7 +1167,8 @@ namespace ParelVR.SDK.Worlds.UI
         {
             ParelUploadForOther.Pick target = _forOther.Target;
             bool forPc = targets.Contains(ParelPlatformTargets.Pc);
-            bool forStandalone = targets.Contains(ParelPlatformTargets.Standalone);
+            bool forStandalone = targets.Contains(ParelPlatformTargets.Standalone) && !ParelQuestBuildMode.Converted;
+            string sourceNote = null;
 
             _progressContainer.style.display = DisplayStyle.Flex;
             _progressStatus.text = "Validating scene...";
@@ -1075,7 +1193,7 @@ namespace ParelVR.SDK.Worlds.UI
                 WorldPagePublisher.BuildJson(_currentDescriptor); // credits and store are checked before the long build
 
                 // 1. Build, the same as for your own account.
-                _progressStatus.text = "Building AssetBundle (this may take a while)...";
+                _progressStatus.text = "Building the world (this may take a while)...";
                 _progressBar.value = 5;
                 WorldBuilder.BuildQuestVersion = forStandalone;
                 bundlePath = await OutsidePlayerLoop.Run(WorldBuilder.BuildWorldBundle);
@@ -1118,7 +1236,7 @@ namespace ParelVR.SDK.Worlds.UI
                     name = _worldName.value,
                     description = _worldDesc.value,
                     authorName = target.username,
-                    releaseStatus = "public",
+                    releaseStatus = PublicStatus,
                     tags = new List<string>(_currentTags),
                     recommendedCapacity = LobbyCapacity,
                     maximumCapacity = LobbyCapacity,
@@ -1130,6 +1248,9 @@ namespace ParelVR.SDK.Worlds.UI
                 if (worldRecord == null || string.IsNullOrEmpty(worldRecord.id)) throw new Exception("ParelVR didn't create the world.");
                 string worldId = worldRecord.id;
                 await ParelQuestApiClient.SetTargetsAsync(ParelQuestApiClient.Worlds, worldId, targets, ct);
+                if (targets.Contains(ParelPlatformTargets.Standalone))
+                    sourceNote = await ParelQuestApiClient.SetQuestSourceAsync(ParelQuestApiClient.Worlds, worldId, ParelQuestBuildMode.SourceName,
+                        ParelQuestBuildMode.SourceChosenAt, true, ct, forOther: true);
 
                 _progressStatus.text = "Saving credits and store...";
                 _progressBar.value = 64;
@@ -1141,7 +1262,7 @@ namespace ParelVR.SDK.Worlds.UI
                 {
                     _progressStatus.text = "Uploading thumbnail...";
                     _progressBar.value = 66;
-                    try { await WorldApiClient.UploadImageAsync(worldId, _pendingThumbnailBytes, ct); }
+                    try { await UploadThumbnailAsync(worldId, _pendingThumbnailBytes, ct); }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception thumbError) { Debug.LogWarning($"[WorldsTab] The thumbnail wasn't uploaded: {thumbError.Message}"); }
                 }
@@ -1185,6 +1306,9 @@ namespace ParelVR.SDK.Worlds.UI
                     $"'{worldRecord.name}' is on {target.LabelWithHandle}'s account. Request ID {request.id}.", "Dismiss", () => _forOther.HideStatus());
 
                 string message = $"World '{worldRecord.name}' is uploaded to {target.LabelWithHandle}'s worlds. It's their world now: it shows on their My Worlds page, not yours, and this scene still publishes to your own world.\n\nRequest ID {request.id}";
+                if (sourceNote != null) message += "\n\n" + sourceNote;
+                if (ParelQuestBuildMode.NeedsPc(targets.Contains(ParelPlatformTargets.Standalone)))
+                    message += "\n\n" + ParelQuestBuildMode.ConvertedPublishNote;
                 if (questNote != null) message += "\n\n" + questNote;
                 EditorUtility.DisplayDialog("World Uploaded", message, "OK");
             }

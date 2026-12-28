@@ -3,13 +3,14 @@
     "rootNamespace": "ParelVR.SDK.Avatars",
     "references": [
         "ParelVR.SDK.Core",
-        "ParelVR.SDK.Validation",
         "ParelVR.SDK.Build",
         "ParelVR.SDK.Backend",
         "ParelVR.AvatarSDK",
         "ParelVR.Rendering.Core",
         "ParelVR.Rendering",
-        "ParelVR.Rendering.Editor", "ParelVR.SDK.Port"
+        "ParelVR.Rendering.Editor", "ParelVR.SDK.Port",
+        "Unity.Animation.Rigging",
+        "Unity.Mathematics"
     ],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],

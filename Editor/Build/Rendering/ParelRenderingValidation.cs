@@ -18,20 +18,37 @@ namespace ParelVR.SDK.Build
     {
         private const int MaxIssues = 25;
 
+        private const string SwitchWorldToUrp =
+            " Switch the project to URP (Window > Rendering > Render Pipeline Converter) so the world looks exactly as you made it.";
+        private const string UrpCopies = "your materials are shown as URP Lit copies (colour, textures, normal map, emission and transparency)";
+
+        /// <summary>
+        /// What the project's pipeline means in the game. The game draws everything with URP: a URP world keeps its own
+        /// settings there, and worlds made for HDRP or Built-in are shown through URP stand-ins.
+        /// </summary>
         public static void AddPipelineIssues(ValidationReport report, bool world = false)
         {
             RenderPipelineKind pipeline = ParelSceneConverter.ProjectPipeline();
-            if (world && ParelUploadRendering.RunsNatively(pipeline))
-                report.AddInfo($"This world runs on the {CompatibilityReport.PipelineLabel(pipeline)} in ParelVR: its materials, shaders, lights and " +
-                               $"volumes are uploaded as they are. Use {CompatibilityReport.PipelineLabel(pipeline)} {ParelUploadRendering.GamePipelineVersion} " +
+            if (world && pipeline == RenderPipelineKind.Universal)
+                report.AddInfo("This world runs on your own URP settings in ParelVR: its materials, shaders, lights and volumes are uploaded as they are. " +
+                               "On desktop it also runs on your pipeline asset with its renderer features; in a headset ParelVR keeps its own. " +
+                               $"Use {CompatibilityReport.PipelineLabel(pipeline)} {ParelUploadRendering.GamePipelineVersion} " +
                                $"and Unity {ParelUploadRendering.GameUnityVersion} so its shaders match the game.");
-            else if (!world && pipeline == RenderPipelineKind.Universal)
+            else if (world && pipeline == RenderPipelineKind.HighDefinition)
+                report.AddWarning("ParelVR runs every world on URP, and this project uses HDRP. In ParelVR " + UrpCopies +
+                                  ", lights are scaled down from HDRP's physical units, and HDRP sky, fog and post-processing don't show." + SwitchWorldToUrp);
+            else if (world && pipeline == RenderPipelineKind.BuiltIn)
+                report.AddWarning("ParelVR runs every world on URP, and this project uses the Built-in pipeline. In ParelVR " + UrpCopies +
+                                  " and Built-in post-processing doesn't show." + SwitchWorldToUrp);
+            else if (world)
+                return;
+            else if (pipeline == RenderPipelineKind.Universal)
                 report.AddInfo($"This avatar runs on the {CompatibilityReport.PipelineLabel(pipeline)} in ParelVR: its materials and shaders are uploaded as they are. " +
                                "Only materials that can't draw at all (a missing shader, a shader with errors) are converted. Use " +
                                $"{CompatibilityReport.PipelineLabel(pipeline)} {ParelUploadRendering.GamePipelineVersion} and Unity {ParelUploadRendering.GameUnityVersion} so its shaders match the game.");
-            else if (pipeline == RenderPipelineKind.Universal || pipeline == RenderPipelineKind.HighDefinition)
+            else if (pipeline == RenderPipelineKind.HighDefinition)
                 report.AddInfo($"This project uses the {CompatibilityReport.PipelineLabel(pipeline)}. ParelVR renders with Unity's Universal Render Pipeline, so your " +
-                               "materials (and, for HDRP, lights, sky and fog) are converted when you upload. Your project's files are not changed.");
+                               "materials are converted when you upload. Your project's files are not changed.");
         }
 
         /// <summary>Adds the PC report's problems and the Meta / Standalone VR findings for <paramref name="materials"/>.</summary>
@@ -101,7 +118,6 @@ namespace ParelVR.SDK.Build
         public Task<ValidationReport> ValidateAsync()
         {
             var report = new ValidationReport();
-            ParelRenderingValidation.AddPipelineIssues(report, world: true);
             var roots = new List<GameObject>();
             var materials = new List<Material>();
             for (int i = 0; i < SceneManager.sceneCount; i++)
@@ -115,7 +131,7 @@ namespace ParelVR.SDK.Build
                 }
             }
             if (RenderSettings.skybox != null) materials.Add(RenderSettings.skybox);
-            // A URP / HDRP world runs on its own pipeline: its materials aren't converted, so there is nothing to list.
+            // A URP / HDRP world is uploaded as it is: its materials aren't converted, so there is nothing to list.
             if (!ParelUploadRendering.RunsNatively(ParelSceneConverter.ProjectPipeline()))
                 ParelRenderingValidation.AddMaterialIssues(report, materials, "World materials");
             ParelRenderingValidation.AddQuestBudgetIssues(report, roots, false);

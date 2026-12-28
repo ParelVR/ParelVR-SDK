@@ -12,9 +12,8 @@ namespace ParelVR.SDK.Backend
         public string id;
         public string name;
         public string description;
-        
-        // --- Fields below are mapped from backend but not currently used in the SDK UI ---
         public string authorName;
+        /// <summary>"public" for a world everyone can find. The Builder sends back what the world has when it updates one.</summary>
         public string releaseStatus;
         public string thumbnailUrl;
         public int recommendedCapacity;
@@ -56,7 +55,6 @@ namespace ParelVR.SDK.Backend
         public static async Task<List<WorldRecord>> GetMyWorldsAsync(CancellationToken ct = default)
         {
             var res = await ParelApiClient.GetJsonAsync<WorldListResponse>("/api/parelvr/worlds?scope=mine", ct);
-            if (res != null) UnityEngine.Debug.Log($"[WorldApiClient] GetMyWorldsAsync Response:\n{UnityEngine.JsonUtility.ToJson(res, true)}");
             return res?.worlds ?? new List<WorldRecord>();
         }
 
@@ -79,34 +77,22 @@ namespace ParelVR.SDK.Backend
             CancellationToken ct = default)
         {
             string url = $"/api/parelvr/worlds/{worldId}/bundle?platform={platform}";
-            
-            // Log payload info (size instead of raw bytes to avoid console freeze)
-            UnityEngine.Debug.Log($"[WorldApiClient] UploadBundleAsync Request:\nURL: {url}\nPayload Size: {bundleData?.Length ?? 0} bytes\nPlatform: {platform}");
-            
+
             // Big bundles go up in parts (the proxy refuses bodies over 100 MB); the server joins and checks them.
-            var res = bundleData != null && bundleData.Length > ParelApiClient.ChunkThresholdBytes
+            return bundleData != null && bundleData.Length > ParelApiClient.ChunkThresholdBytes
                 ? await ParelApiClient.PutChunkedAsync<WorldResponse>($"/api/parelvr/worlds/{worldId}/bundle", $"platform={platform}", bundleData, progress, ct)
                 : await ParelApiClient.PutBytesAsync<WorldResponse>(url, bundleData, "application/octet-stream", progress, ct);
-            if (res != null) UnityEngine.Debug.Log($"[WorldApiClient] UploadBundleAsync Response:\n{UnityEngine.JsonUtility.ToJson(res, true)}");
-            return res;
         }
 
         /// <summary>
-        /// Uploads a thumbnail image to a specific world.
+        /// Uploads a world's thumbnail. The picture has to be a JPEG: that is what the request says it is.
         /// </summary>
-        public static async Task<WorldResponse> UploadImageAsync(
+        public static Task<WorldResponse> UploadImageAsync(
             string worldId, 
-            byte[] imageData, 
+            byte[] jpegData, 
             CancellationToken ct = default)
         {
-            string url = $"/api/parelvr/worlds/{worldId}/image";
-            
-            // Log payload info (size instead of raw bytes to avoid console freeze)
-            UnityEngine.Debug.Log($"[WorldApiClient] UploadImageAsync Request:\nURL: {url}\nPayload Size: {imageData?.Length ?? 0} bytes");
-            
-            var res = await ParelApiClient.PutBytesAsync<WorldResponse>(url, imageData, "image/jpeg", null, ct);
-            if (res != null) UnityEngine.Debug.Log($"[WorldApiClient] UploadImageAsync Response:\n{UnityEngine.JsonUtility.ToJson(res, true)}");
-            return res;
+            return ParelApiClient.PutBytesAsync<WorldResponse>($"/api/parelvr/worlds/{worldId}/image", jpegData, "image/jpeg", null, ct);
         }
 
         /// <summary>
@@ -149,9 +135,7 @@ namespace ParelVR.SDK.Backend
         /// </summary>
         public static async Task<WorldRecord> CreateWorldAsync(CreateWorldRequest payload, CancellationToken ct = default)
         {
-            UnityEngine.Debug.Log($"[WorldApiClient] CreateWorldAsync Request Payload:\n{UnityEngine.JsonUtility.ToJson(payload, true)}");
             var res = await ParelApiClient.PostJsonAsync<WorldResponse>("/api/parelvr/worlds", payload, ct);
-            if (res != null) UnityEngine.Debug.Log($"[WorldApiClient] CreateWorldAsync Response:\n{UnityEngine.JsonUtility.ToJson(res, true)}");
             return res?.world;
         }
     }

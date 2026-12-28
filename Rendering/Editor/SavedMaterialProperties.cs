@@ -78,11 +78,13 @@ namespace ParelVR.Rendering.Editor
                 Vector2 scale = env.FindPropertyRelative("m_Scale")?.vector2Value ?? Vector2.one;
                 Vector2 offset = env.FindPropertyRelative("m_Offset")?.vector2Value ?? Vector2.zero;
                 UnityEngine.Object value = texture?.objectReferenceValue;
-                // A missing asset still has a non-zero reference id. The instance-id accessor is obsolete in 6.4 but
-                // still present, and the SDK supports 6.0, which doesn't have its replacement.
-#pragma warning disable CS0618
+                // A missing asset still has a reference id. The instance-id accessor is an error from 6.7, and 6.0
+                // doesn't have the entity-id one.
+#if UNITY_6000_4_OR_NEWER
+                if (value == null && texture != null && texture.objectReferenceEntityIdValue != EntityId.None) MissingTextures.Add(name);
+#else
                 if (value == null && texture != null && texture.objectReferenceInstanceIDValue != 0) MissingTextures.Add(name);
-#pragma warning restore CS0618
+#endif
                 _textures[name] = new TextureSlot(value) { ScaleX = scale.x, ScaleY = scale.y, OffsetX = offset.x, OffsetY = offset.y };
             }
         }

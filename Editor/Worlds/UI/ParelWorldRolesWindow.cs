@@ -30,6 +30,7 @@ namespace ParelVR.SDK.Worlds.UI
         private RolePerms _perms;
         private string _status = "";
         private bool _busy;
+        private bool _unsaved;
         private string _newCoOwner = "", _newModerator = "";
         private Vector2 _scroll;
 
@@ -44,7 +45,15 @@ namespace ParelVR.SDK.Worlds.UI
         private async void LoadWorlds()
         {
             _busy = true; _status = "Loading your worlds…"; Repaint();
-            try { _worlds = await WorldApiClient.GetMyWorldsAsync() ?? new List<WorldRecord>(); _status = _worlds.Count == 0 ? "Upload a world first, then set its roles here." : ""; }
+            // The list can come back in another order: the roles on screen must stay with the world they belong to.
+            string selectedId = _selected >= 0 && _selected < _worlds.Count ? _worlds[_selected].id : null;
+            try
+            {
+                _worlds = await WorldApiClient.GetMyWorldsAsync() ?? new List<WorldRecord>();
+                _selected = selectedId != null ? _worlds.FindIndex(w => w.id == selectedId) : -1;
+                if (_selected < 0) _roles = null;
+                _status = _worlds.Count == 0 ? "Upload a world first, then set its roles here." : "";
+            }
             catch (Exception e) { _status = "Couldn't load your worlds: " + e.Message; }
             _busy = false; Repaint();
         }
@@ -61,6 +70,7 @@ namespace ParelVR.SDK.Worlds.UI
                 _roles.coOwners ??= new List<string>(); _roles.moderators ??= new List<Moderator>(); _roles.hostGroups ??= new List<HostGroup>();
                 _perms = m?.rolePermissions ?? new RolePerms();
                 _perms.coOwner ??= new RolePerms().coOwner; _perms.moderator ??= new RolePerms().moderator;
+                _unsaved = false;
                 _status = "";
             }
             catch (Exception e) { _roles = null; _status = "Couldn't load this world's roles: " + e.Message; }
@@ -73,8 +83,8 @@ namespace ParelVR.SDK.Worlds.UI
             try
             {
                 await ParelApiClient.PutJsonAsync<WorldResponse>($"/api/parelvr/worlds/{id}/roles", new SaveBody { coOwners = _roles.coOwners, moderators = _roles.moderators, hostGroups = _roles.hostGroups, rolePermissions = _perms });
-                _status = "Saved. It applies on the website and in the game right away.";
                 await LoadWorld(id);
+                if (_roles != null) _status = "Saved. It applies on the website and in the game right away.";
             }
             catch (Exception e) { _status = "Couldn't save: " + e.Message; }
             _busy = false; Repaint();
@@ -107,13 +117,13 @@ namespace ParelVR.SDK.Worlds.UI
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         EditorGUILayout.LabelField(_roles.coOwners[i]);
-                        if (GUILayout.Button("Remove", GUILayout.Width(70))) { _roles.coOwners.RemoveAt(i); break; }
+                        if (GUILayout.Button("Remove", GUILayout.Width(70))) { _roles.coOwners.RemoveAt(i); _unsaved = true; break; }
                     }
                 }
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     _newCoOwner = EditorGUILayout.TextField(_newCoOwner);
-                    if (GUILayout.Button("Add", GUILayout.Width(70)) && !string.IsNullOrWhiteSpace(_newCoOwner)) { _roles.coOwners.Add(_newCoOwner.Trim()); _newCoOwner = ""; }
+                    if (GUILayout.Button("Add", GUILayout.Width(70)) && !string.IsNullOrWhiteSpace(_newCoOwner)) { _roles.coOwners.Add(_newCoOwner.Trim()); _newCoOwner = ""; _unsaved = true; }
                 }
                 PermsGUI("Co-owners can", _perms.coOwner);
 
@@ -125,26 +135,28 @@ namespace ParelVR.SDK.Worlds.UI
                     {
                         var m = _roles.moderators[i];
                         EditorGUILayout.LabelField(string.IsNullOrEmpty(m.displayName) ? m.playFabId : $"{m.displayName} ({m.playFabId})");
-                        if (GUILayout.Button("Remove", GUILayout.Width(70))) { _roles.moderators.RemoveAt(i); break; }
+                        if (GUILayout.Button("Remove", GUILayout.Width(70))) { _roles.moderators.RemoveAt(i); _unsaved = true; break; }
                     }
                 }
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     _newModerator = EditorGUILayout.TextField(_newModerator);
-                    if (GUILayout.Button("Add", GUILayout.Width(70)) && !string.IsNullOrWhiteSpace(_newModerator)) { _roles.moderators.Add(new Moderator { playFabId = _newModerator.Trim() }); _newModerator = ""; }
+                    if (GUILayout.Button("Add", GUILayout.Width(70)) && !string.IsNullOrWhiteSpace(_newModerator)) { _roles.moderators.Add(new Moderator { playFabId = _newModerator.Trim() }); _newModerator = ""; _unsaved = true; }
                 }
                 EditorGUILayout.LabelField("Add people by username or user ID.", EditorStyles.miniLabel);
                 PermsGUI("Moderators can", _perms.moderator);
 
                 EditorGUILayout.Space(12);
+                if (_unsaved) EditorGUILayout.HelpBox("These changes are only in this window so far. Save roles and permissions sends them to ParelVR.", MessageType.Warning);
                 if (GUILayout.Button("Save roles and permissions", GUILayout.Height(30))) Save(_worlds[_selected].id);
             }
             EditorGUILayout.EndScrollView();
         }
 
-        private static void PermsGUI(string title, Perms p)
+        private void PermsGUI(string title, Perms p)
         {
             EditorGUILayout.LabelField(title, EditorStyles.miniBoldLabel);
+            EditorGUI.BeginChangeCheck();
             EditorGUI.indentLevel++;
             p.settings = EditorGUILayout.ToggleLeft("Edit world settings (description, tags, content warnings, NSFW avatars)", p.settings);
             p.bans = EditorGUILayout.ToggleLeft("Ban and unban players from the world", p.bans);
@@ -152,6 +164,7 @@ namespace ParelVR.SDK.Worlds.UI
             p.instances = EditorGUILayout.ToggleLeft("Shut down instances", p.instances);
             p.announce = EditorGUILayout.ToggleLeft("Send world announcements", p.announce);
             EditorGUI.indentLevel--;
+            if (EditorGUI.EndChangeCheck()) _unsaved = true;
         }
     }
 }

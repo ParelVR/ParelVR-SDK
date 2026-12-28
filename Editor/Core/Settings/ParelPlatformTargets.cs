@@ -3,8 +3,8 @@ using System.Collections.Generic;
 namespace ParelVR.SDK.Core.Settings
 {
     /// <summary>
-    /// Where a world or avatar is available. Creators build once on PC; when Meta / Standalone VR is picked, ParelVR's
-    /// servers make the standalone version from what the SDK uploads with the publish.
+    /// Where a world or avatar is available. Creators build on PC; when Meta / Standalone VR is picked, the SDK makes
+    /// the standalone version too (in the background, or from an Android project in Manual mode) and uploads it.
     /// </summary>
     public static class ParelPlatformTargets
     {

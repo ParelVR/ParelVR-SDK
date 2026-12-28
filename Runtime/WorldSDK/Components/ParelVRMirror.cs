@@ -252,7 +252,7 @@ namespace ParelVR.WorldSDK
         {
             private struct Eyes { public Vector3 lp, rp; public Quaternion lr, rr; }
 
-            private static readonly Dictionary<int, Eyes> Offsets = new Dictionary<int, Eyes>();
+            private static readonly Dictionary<Camera, Eyes> Offsets = new Dictionary<Camera, Eyes>();
             private static bool _hooked;
 
             public static void Get(Camera camera, Camera.StereoscopicEye eye, out Vector3 position, out Quaternion rotation)
@@ -263,7 +263,7 @@ namespace ParelVR.WorldSDK
                     RenderPipelineManager.endCameraRendering += OnEndCamera;
                 }
                 Transform t = camera.transform;
-                if (Offsets.TryGetValue(camera.GetInstanceID(), out Eyes eyes))
+                if (Offsets.TryGetValue(camera, out Eyes eyes))
                 {
                     bool left = eye == Camera.StereoscopicEye.Left;
                     position = t.TransformPoint(left ? eyes.lp : eyes.rp);
@@ -282,7 +282,7 @@ namespace ParelVR.WorldSDK
                 Quaternion inverse = Quaternion.Inverse(t.rotation);
                 if (!FromView(camera.GetStereoViewMatrix(Camera.StereoscopicEye.Left), out Vector3 lp, out Quaternion lr)) return;
                 if (!FromView(camera.GetStereoViewMatrix(Camera.StereoscopicEye.Right), out Vector3 rp, out Quaternion rr)) return;
-                Offsets[camera.GetInstanceID()] = new Eyes
+                Offsets[camera] = new Eyes
                 {
                     lp = t.InverseTransformPoint(lp),
                     rp = t.InverseTransformPoint(rp),

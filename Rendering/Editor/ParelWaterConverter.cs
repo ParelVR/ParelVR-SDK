@@ -146,7 +146,7 @@ namespace ParelVR.Rendering.Editor
                 for (int i = 0; i < WaterSpectrum.Count; i++) amps[i] = sum > 0 ? amps[i] / sum * height * 0.5 : 0;
             }
             else WaterSpectrum.WindSea(u, height, river ? repetition * 0.25f : repetition * 0.45f, band0, band1, lengths, amps);
-            var rng = new System.Random(w.GetInstanceID() & 0x7fffffff);
+            var rng = new System.Random(w.GetHashCode() & 0x7fffffff);
             for (int i = 0; i < WaterSpectrum.Count; i++)
             {
                 float spread = chaos * (river ? 25f : 75f);

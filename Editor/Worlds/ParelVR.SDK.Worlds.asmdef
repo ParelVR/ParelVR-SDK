@@ -3,7 +3,6 @@
     "rootNamespace": "ParelVR.SDK.Worlds",
     "references": [
         "ParelVR.SDK.Core",
-        "ParelVR.SDK.Validation",
         "ParelVR.SDK.Build",
         "ParelVR.SDK.Backend",
         "ParelVR.SDK.Worlds.Components",

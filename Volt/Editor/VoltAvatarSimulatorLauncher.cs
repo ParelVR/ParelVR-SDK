@@ -208,9 +208,9 @@ namespace ParelVR.Volt.EditorTools
                 {
                     EditorUtility.DisplayProgressBar("Avatar Simulator", "Finding the " + HubName + "...", 0f);
                     string id = await FindHubId(cts.Token);
-                    if (string.IsNullOrEmpty(id)) throw new IOException("The backend has no world called \"" + HubName + "\".");
+                    if (string.IsNullOrEmpty(id)) throw new IOException("ParelVR has no world called \"" + HubName + "\".");
                     WorldResponse response = await ParelApiClient.GetJsonAsync<WorldResponse>("/api/parelvr/worlds/" + UnityWebRequest.EscapeURL(id), cts.Token);
-                    WorldData world = response?.world ?? throw new IOException("The backend did not describe the " + HubName + ".");
+                    WorldData world = response?.world ?? throw new IOException("ParelVR did not send the details of the " + HubName + ".");
                     PlatformInfo platform = world.platforms?.windows;
                     if (platform == null || string.IsNullOrEmpty(platform.bundleUrl)) throw new IOException("The " + HubName + " has no Windows build.");
 
@@ -220,7 +220,7 @@ namespace ParelVR.Volt.EditorTools
                         Directory.CreateDirectory(folder);
                         await Download(platform.bundleUrl, bundlePath, "the " + HubName, cts.Token);
                         if (!string.IsNullOrEmpty(platform.sha256) && !string.Equals(Sha256(bundlePath), platform.sha256, StringComparison.OrdinalIgnoreCase))
-                            Debug.LogWarning("[Avatar Simulator] The downloaded world does not match the backend's hash; it is used anyway for testing.");
+                            Debug.LogWarning("[Avatar Simulator] The downloaded world does not match the checksum ParelVR lists for it; it is used anyway for testing.");
                         bool hasModule = false;
                         if (platform.volt != null && !string.IsNullOrEmpty(platform.volt.moduleUrl))
                         {

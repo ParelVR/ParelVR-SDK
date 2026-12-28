@@ -25,8 +25,9 @@ namespace ParelVR.AvatarSDK
 
     /// <summary>
     /// Runs every Motion Bone once per frame after animation, IK and networking have placed the bones
-    /// (see <see cref="ParelAvatarDynamicsRunner"/>), handles grabbing / posing, and keeps the list
-    /// of "global" colliders (everyone's hands and fingers).
+    /// (see <see cref="ParelAvatarDynamicsRunner"/>), handles grabbing / posing, keeps the list
+    /// of "global" colliders (everyone's hands and fingers), and finds the world colliders near
+    /// World Collision chains (see <see cref="ParelMotionBoneWorld"/>).
     /// </summary>
     public static class ParelMotionBoneSystem
     {
@@ -44,6 +45,19 @@ namespace ParelVR.AvatarSDK
         private static readonly List<ParelMotionBoneCollider> FrameColliders = new List<ParelMotionBoneCollider>();
         private static readonly List<IParelMotionBoneGrabber> Grabbers = new List<IParelMotionBoneGrabber>();
         private static readonly Dictionary<IParelMotionBoneGrabber, GrabState> Grabs = new Dictionary<IParelMotionBoneGrabber, GrabState>();
+        private static readonly List<ParelMotionBoneWorld.Nearby> WorldFrame = new List<ParelMotionBoneWorld.Nearby>();
+        private static readonly List<WorldClaim> Claims = new List<WorldClaim>();
+        private static readonly Comparison<WorldClaim> NearestFirst = (a, b) => a.DistanceSq.CompareTo(b.DistanceSq);
+        private static readonly Comparison<ParelMotionBone> DeepestFirst = (a, b) => Depth(b.Root).CompareTo(Depth(a.Root));
+        private static bool _orderStale;
+
+        /// <summary>A World Collision chain asking for the world this frame: how near the viewer it is and what it should cost.</summary>
+        private struct WorldClaim
+        {
+            public ParelMotionBone Bone;
+            public float DistanceSq;
+            public int Cost;
+        }
 
         internal static readonly List<int> PathBuffer = new List<int>(64);
 
@@ -56,8 +70,28 @@ namespace ParelVR.AvatarSDK
         /// </summary>
         public static float CullDistance;
 
-        /// <summary>Where <see cref="CullDistance"/> is measured from (empty = the main camera).</summary>
+        /// <summary>Where <see cref="CullDistance"/>, <see cref="WorldCollisionDistance"/> and World Collision's nearest-first order are measured from (empty = the main camera).</summary>
         public static Transform Viewer;
+
+        /// <summary>
+        /// The layers whose colliders are the world for World Collision. Triggers, character controllers and the chain's own
+        /// avatar never count. ParelVR also leaves out players, avatars and menus; this default leaves out Ignore Raycast,
+        /// Water and UI.
+        /// </summary>
+        public static LayerMask WorldLayers = ~((1 << 2) | (1 << 4) | (1 << 5));
+
+        /// <summary>World Collision is left out for Motion Bones farther than this (meters) from <see cref="Viewer"/>. 0 (the default) never leaves it out.</summary>
+        public static float WorldCollisionDistance;
+
+        /// <summary>
+        /// About how many World Collision checks (one bone against one nearby collider) all Motion Bones together may make
+        /// in a frame, so a crowd of tails on a busy floor can't stall a frame. When the chains would need more, the
+        /// nearest ones get the world and the rest go without it for that frame.
+        /// </summary>
+        public static int MaxWorldChecksPerFrame = 2000;
+
+        /// <summary>World Collision checks made last frame.</summary>
+        public static int WorldChecksLastFrame { get; private set; }
 
         public static int ActiveCount => Bones.Count;
 
@@ -78,7 +112,27 @@ namespace ParelVR.AvatarSDK
         {
             if (bone == null || Bones.Contains(bone)) return;
             Bones.Add(bone);
+            _orderStale = true;
             ParelAvatarDynamicsRunner.EnsureRunning();
+        }
+
+        /// <summary>
+        /// A Motion Bone that starts inside another one's chain (a braid in hair) runs first. Its bones hang from the outer
+        /// chain's bones, so the outer chain's swing, put on after, carries it along. Run after the outer chain, it aimed its
+        /// bones from the pose read before that swing and lost it; the order they were added decided, so avatars differed.
+        /// </summary>
+        private static void SortDeepestFirst()
+        {
+            _orderStale = false;
+            Bones.RemoveAll(bone => bone == null);
+            Bones.Sort(DeepestFirst);
+        }
+
+        private static int Depth(Transform t)
+        {
+            int depth = 0;
+            for (; t != null; t = t.parent) depth++;
+            return depth;
         }
 
         /// <summary>
@@ -183,8 +237,7 @@ namespace ParelVR.AvatarSDK
 
         internal static void Simulate(float deltaTime)
         {
-            if (deltaTime <= 0f) return;
-
+            if (_orderStale) SortDeepestFirst();
             ActiveGlobals.Clear();
             for (int i = AllColliders.Count - 1; i >= 0; i--)
             {
@@ -198,8 +251,8 @@ namespace ParelVR.AvatarSDK
                 if (collider.UpdateWorld() && collider.IsGlobal) ActiveGlobals.Add(collider);
             }
 
-            Vector3 viewer = default;
-            bool cull = CullDistance > 0f && TryGetViewer(out viewer);
+            bool hasViewer = TryGetViewer(out Vector3 viewer);
+            bool cull = CullDistance > 0f && hasViewer;
             float cullSq = CullDistance * CullDistance;
             int budget = MaxSimulatedParticles;
             int skipped = 0;
@@ -236,6 +289,8 @@ namespace ParelVR.AvatarSDK
 
             UpdateGrabs();
 
+            ParelMotionBoneWorld.BeginFrame();
+            GrantWorld(deltaTime, hasViewer, viewer);
             int particles = 0;
             for (int i = 0; i < Ready.Count; i++)
             {
@@ -244,7 +299,7 @@ namespace ParelVR.AvatarSDK
                 CollectColliders(bone);
                 try
                 {
-                    bone.Simulate(deltaTime, FrameColliders);
+                    bone.Simulate(deltaTime, FrameColliders, WorldNear(bone));
                 }
                 catch (Exception e)
                 {
@@ -255,9 +310,51 @@ namespace ParelVR.AvatarSDK
             }
 
             FrameColliders.Clear();
+            WorldFrame.Clear();
             SimulatedLastFrame = Ready.Count;
             SkippedLastFrame = skipped;
             SimulatedParticlesLastFrame = particles;
+            WorldChecksLastFrame = ParelMotionBoneWorld.Used;
+        }
+
+        /// <summary>
+        /// Which World Collision chains get the world for this frame's steps: all of them when what they are expected to
+        /// check fits <see cref="MaxWorldChecksPerFrame"/>, otherwise the nearest ones that fit. A chain gets the world for
+        /// all of its steps or none, so a tight budget leaves far chains without it instead of cutting chains off part-way
+        /// through a step.
+        /// </summary>
+        private static void GrantWorld(float deltaTime, bool hasViewer, Vector3 viewer)
+        {
+            Claims.Clear();
+            int total = 0;
+            float far = WorldCollisionDistance;
+            for (int i = 0; i < Ready.Count; i++)
+            {
+                ParelMotionBone bone = Ready[i];
+                bone.WorldThisFrame = false;
+                if (!bone.worldCollision) continue;
+                float distanceSq = hasViewer ? (bone.Root.position - viewer).sqrMagnitude : 0f;
+                int cost = bone.WorldCostThisFrame(deltaTime);
+                if (cost == 0 || (far > 0f && distanceSq > far * far)) continue;
+                Claims.Add(new WorldClaim { Bone = bone, DistanceSq = distanceSq, Cost = cost });
+                total += cost;
+            }
+            if (total > MaxWorldChecksPerFrame) Claims.Sort(NearestFirst);
+            int left = MaxWorldChecksPerFrame;
+            foreach (WorldClaim claim in Claims)
+            {
+                if (claim.Cost > left) continue;
+                claim.Bone.WorldThisFrame = true;
+                left -= claim.Cost;
+            }
+        }
+
+        /// <summary>The world colliders near a chain granted the world this frame; null for the others.</summary>
+        private static List<ParelMotionBoneWorld.Nearby> WorldNear(ParelMotionBone bone)
+        {
+            if (!bone.WorldThisFrame) return null;
+            ParelMotionBoneWorld.Collect(bone, WorldLayers, WorldFrame);
+            return WorldFrame;
         }
 
         /// <summary>One broken Motion Bone must not stop everyone else's: log it, rebuild it, give up after repeats.</summary>
@@ -338,7 +435,8 @@ namespace ParelVR.AvatarSDK
                     }
                     else
                     {
-                        bool pose = grabber.IsPosing && ParelDynamicsMath.Allows(state.Bone.allowPosing, state.Bone.OwnerRoot, grabber.OwnerRoot);
+                        bool pose = grabber.IsPosing && ParelDynamicsMath.Allows(state.Bone.allowPosing, state.Bone.OwnerRoot, grabber.OwnerRoot)
+                            && ParelTouchRules.Allows(state.Bone.OwnerRoot, grabber.OwnerRoot);
                         state.Bone.ReleaseGrab(pose);
                         Grabs.Remove(grabber);
                     }
@@ -355,7 +453,7 @@ namespace ParelVR.AvatarSDK
                 {
                     ParelMotionBone bone = Ready[i];
                     if (bone == null || !bone.isActiveAndEnabled || bone.IsGrabbed) continue;
-                    if (!ParelDynamicsMath.Allows(bone.allowGrabbing, bone.OwnerRoot, grabber.OwnerRoot)) continue;
+                    if (!ParelDynamicsMath.Allows(bone.allowGrabbing, bone.OwnerRoot, grabber.OwnerRoot) || !ParelTouchRules.Allows(bone.OwnerRoot, grabber.OwnerRoot)) continue;
                     int particle = bone.FindGrabbable(grabber.Position, grabber.Radius, out float distance);
                     if (particle > 0 && distance < bestDistance)
                     {

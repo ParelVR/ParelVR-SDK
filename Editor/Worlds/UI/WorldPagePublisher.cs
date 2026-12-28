@@ -153,7 +153,8 @@ namespace ParelVR.SDK.Worlds.UI
 
             page.store = store;
             ParelWorldMedia media = descriptor.media ?? new ParelWorldMedia();
-            page.media = new MediaDto { images = Pictures(media).Count, hasTrailer = media.trailer != null && WorldMediaTab.TrailerProblem(media.trailer) == null };
+            string trailer = WorldMediaTab.TrailerPath(media);
+            page.media = new MediaDto { images = Pictures(media).Count, hasTrailer = trailer.Length > 0 && WorldMediaTab.TrailerProblem(trailer) == null };
             return JsonUtility.ToJson(page);
         }
 
@@ -200,8 +201,8 @@ namespace ParelVR.SDK.Worlds.UI
             for (int i = 0; i < pictures.Count; i++)
                 await UploadOptionalImage(worldId, "media/images/" + i, pictures[i], ct, "Gallery picture " + (i + 1));
 
-            if (media.trailer == null || WorldMediaTab.TrailerProblem(media.trailer) != null) return;
-            string path = AssetDatabase.GetAssetPath(media.trailer);
+            string path = WorldMediaTab.TrailerPath(media);
+            if (path.Length == 0 || WorldMediaTab.TrailerProblem(path) != null) return;
             string type = path.EndsWith(".webm", StringComparison.OrdinalIgnoreCase) ? "video/webm" : "video/mp4";
             try { await WorldApiClient.UploadWorldPageImageAsync(worldId, "media/trailer", File.ReadAllBytes(path), type, ct); }
             catch (OperationCanceledException) { throw; }

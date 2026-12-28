@@ -13,13 +13,13 @@ using UnityEngine.SceneManagement;
 namespace ParelVR.SDK.Build
 {
     /// <summary>
-    /// The upload step of the ParelVR rendering framework (PVRP). ParelVR renders with Unity's Built-in pipeline, so a
-    /// world or avatar made in a URP or HDRP project, or with materials ParelVR can't draw (a missing shader, a shader
-    /// with errors), is converted for ParelVR while it is built: materials become ParelVR materials that keep their
-    /// colours and textures, and an HDRP world's lights, sky, fog and probes are brought to Built-in values with the
-    /// scene's own exposure. It always works on the build's own copy. The creator's scenes, prefabs, materials,
-    /// textures and lighting data are never changed. A Built-in world or avatar whose materials all render is built
-    /// exactly as before, with no copy and no conversion.
+    /// The upload step of the ParelVR rendering framework (PVRP). The game draws everything with URP. A URP world or
+    /// avatar is uploaded as it is, and so is an HDRP world built for PC (the game shows it through URP stand-ins).
+    /// Anything else with materials ParelVR can't draw (another pipeline's, a missing shader, a shader with errors) is
+    /// converted while it is built: materials become ParelVR materials that keep their colours and textures. It always
+    /// works on the build's own copy. The creator's scenes, prefabs, materials, textures and lighting data are never
+    /// changed. A Built-in world or avatar whose materials all render is built exactly as before, with no copy and no
+    /// conversion.
     /// </summary>
     public static class ParelUploadRendering
     {
@@ -40,7 +40,8 @@ namespace ParelVR.SDK.Build
                 if (Reports.Count == 0)
                 {
                     RenderPipelineKind p = ParelSceneConverter.ProjectPipeline();
-                    if (RunsNatively(p)) return "Rendering: runs on " + CompatibilityReport.PipelineLabel(p) + " in ParelVR, uploaded as it is (nothing converted).";
+                    if (p == RenderPipelineKind.Universal) return "Rendering: runs on URP in ParelVR, uploaded as it is (nothing converted).";
+                    if (RunsNatively(p)) return "Rendering: uploaded as it is (nothing converted). ParelVR draws it with URP, through URP Lit copies of its materials.";
                 }
                 int converted = Reports.Sum(r => r.Count(ConversionAction.Converted) + r.Count(ConversionAction.Fallback));
                 int hidden = Reports.Sum(r => r.Count(ConversionAction.Unsupported));
@@ -105,12 +106,12 @@ namespace ParelVR.SDK.Build
         // ---- true URP / HDRP ----------------------------------------------------------------------------------------
 
         /// <summary>The URP / HDRP version the game runs. A world made with another version may not draw right.</summary>
-        public const string GamePipelineVersion = "17.4.0";
-        public const string GameUnityVersion = "6000.4";
+        public const string GamePipelineVersion = "17.7.0";
+        public const string GameUnityVersion = "6000.7";
 
         /// <summary>
-        /// URP worlds, and HDRP worlds for PC, run in the game on their own pipeline: nothing is converted. HDRP can't
-        /// run on standalone headsets, so an HDRP world built for Android is still converted for Built-in.
+        /// URP worlds, and HDRP worlds for PC, are uploaded as they are: nothing is converted. The game runs a URP world
+        /// on its own settings and shows an HDRP one through URP stand-ins. An HDRP world built for Android is converted.
         /// </summary>
         public static bool RunsNatively(RenderPipelineKind pipeline) =>
             pipeline == RenderPipelineKind.Universal ||
@@ -134,8 +135,9 @@ namespace ParelVR.SDK.Build
                 result[i] = copy;
             }
             if (result.Length > 0) EmbedPipeline(result[0], pipeline);
-            Debug.Log("[ParelVR SDK] Rendering: this world runs on " + CompatibilityReport.PipelineLabel(pipeline) +
-                      " in ParelVR. Its materials, shaders, lights, volumes and your project's pipeline settings are uploaded as they are (nothing converted).");
+            Debug.Log(pipeline == RenderPipelineKind.Universal
+                ? "[ParelVR SDK] Rendering: this world runs on URP in ParelVR. Its materials, shaders, lights, volumes and your project's pipeline settings are uploaded as they are (nothing converted)."
+                : "[ParelVR SDK] Rendering: this HDRP world is uploaded as it is (nothing converted). ParelVR draws every world with URP: its materials show as URP Lit copies, and HDRP sky, fog and post-processing don't show.");
             return result;
         }
 
@@ -219,7 +221,8 @@ namespace ParelVR.SDK.Build
 
                 EditorSceneManager.SaveScene(scene);
                 Debug.Log("[ParelVR SDK] Rendering: uploading your pipeline asset '" + (info.Asset ? info.Asset.name : "none") + "' (" + info.PipelineVersion + ")" +
-                          (added > 0 ? " and " + added + " default volume profile(s)" : "") + " with the world, so it renders with your settings and renderer features.");
+                          (added > 0 ? " and " + added + " default volume profile(s)" : "") + " with the world." +
+                          (pipeline == RenderPipelineKind.Universal ? " On desktop it renders with your settings and renderer features; in a headset ParelVR keeps its own pipeline asset." : string.Empty));
             }
             finally
             {
@@ -232,7 +235,8 @@ namespace ParelVR.SDK.Build
             string id = pipeline == RenderPipelineKind.HighDefinition ? "com.unity.render-pipelines.high-definition" : "com.unity.render-pipelines.universal";
             var info = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/" + id + "/package.json");
             string version = info != null ? info.version : "unknown";
-            if (version != GamePipelineVersion)
+            // Only a URP world's own shaders draw in the game; an HDRP world's are replaced by stand-ins there.
+            if (pipeline == RenderPipelineKind.Universal && version != GamePipelineVersion)
                 Debug.LogWarning("[ParelVR SDK] Rendering: your project has " + CompatibilityReport.PipelineLabel(pipeline) + " " + version + ", ParelVR runs " +
                                  GamePipelineVersion + ". Shaders made with another version may not draw right in the game; install " + GamePipelineVersion + " in the Package Manager.");
             if (!Application.unityVersion.StartsWith(GameUnityVersion, StringComparison.Ordinal))

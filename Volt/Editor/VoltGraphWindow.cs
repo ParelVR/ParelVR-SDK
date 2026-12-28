@@ -25,7 +25,8 @@ namespace ParelVR.Volt.EditorTools
         [OnOpenAsset]
         private static bool OpenAsset(int instanceId, int line)
         {
-            if (!(EditorUtility.InstanceIDToObject(instanceId) is VoltGraphAsset graph)) return false;
+            // Opening an asset selects it first; reading the selection avoids the instance-id lookup 6.7 made an error.
+            if (!(Selection.activeObject is VoltGraphAsset graph)) return false;
             GetWindow<VoltGraphWindow>("Volt Graph").Load(graph);
             return true;
         }

@@ -46,6 +46,7 @@ namespace ParelVR.SDK.Avatars.Validation
             CheckEyeLook(descriptor, report);
             CheckStations(root, report);
             ParelAvatarToolsValidator.Check(descriptor, report);
+            ParelAdvancedValidator.Check(descriptor, report);
             CheckPerformance(root, report);
             return report;
         }
@@ -349,7 +350,7 @@ namespace ParelVR.SDK.Avatars.Validation
                 issues.Add($"Root Transform '{chain.name}' is outside the avatar, so it isn't uploaded with it.");
             }
 
-            int count = chain.GetComponentsInChildren<Transform>(true).Length;
+            int count = bone.ChainBoneCount();
             if (count > ParelMotionBone.MaxParticles)
             {
                 issues.Add($"Covers {count} bones; only the first {ParelMotionBone.MaxParticles} are simulated. Split it into several Motion Bones.");
@@ -545,7 +546,7 @@ namespace ParelVR.SDK.Avatars.Validation
         {
             ParelAvatarPerformance perf = ParelAvatarPerformance.Measure(root);
             ParelAvatarPerformance.Rank rank = perf.OverallRank;
-            string summary = $"Performance: {ParelAvatarPerformance.RankLabel(rank)} on PC, {ParelAvatarPerformance.RankLabel(perf.MobileRank)} on Quest -- {perf.Triangles:N0} triangles, {perf.MaterialSlots} material slots, {perf.SkinnedMeshes} skinned meshes, {perf.Bones} bones, {perf.MotionBones} Motion Bones ({perf.MotionBoneTransforms} bones), {perf.Contacts} contacts.";
+            string summary = $"Performance: {ParelAvatarPerformance.RankLabel(rank)} on PC, {ParelAvatarPerformance.RankLabel(perf.MobileRank)} on Quest -- {perf.Triangles:N0} triangles, {perf.MaterialSlots} material slots, {perf.SkinnedMeshes} skinned meshes, {perf.Bones} bones, {perf.MotionBones} Motion Bones ({perf.MotionBoneTransforms} bones{(perf.MotionBoneWorldTransforms > 0 ? $", {perf.MotionBoneWorldTransforms} with World Collision" : string.Empty)}), {perf.Contacts} contacts.";
             if (rank == ParelAvatarPerformance.Rank.VeryPoor) report.AddWarning(summary + " Very Poor avatars may be hidden by other players' performance settings.");
             else report.AddInfo(summary);
         }

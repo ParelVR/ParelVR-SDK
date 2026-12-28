@@ -74,7 +74,7 @@ namespace ParelVR.SDK.Avatars.Build
                 // Unlocked Poiyomi shaders are taken out of every build, so they're locked first.
                 if (ParelPreferences.AutoLockShaders) ParelAvatarShaderLocker.LockFor(descriptor.gameObject, result.Notes);
                 AssetDatabase.SaveAssets();
-                SaveCleanCopy(descriptor, result);
+                List<ParelAvatarSection> questSections = SaveCleanCopy(descriptor, result, target == BuildTarget.Android);
                 ParelMipStreamingOff.TurnOffFor(new[] { TempPrefabPath }, result.Notes);
 
                 Directory.CreateDirectory(workDir);
@@ -116,6 +116,7 @@ namespace ParelVR.SDK.Avatars.Build
                 {
                     try
                     {
+                        if (questSections != null) ParelAdvancedBuild.UseQuestSections(TempPrefabPath, questSections, GeneratedFolder, result.Notes);
                         result.QuestJob = ParelVR.SDK.Build.Quest.ParelQuestLocalBuild.Prepare(
                             ParelVR.SDK.Build.Quest.ParelQuestSource.AvatarKind, new[] { TempPrefabPath },
                             new[] { AssetDatabase.LoadAssetAtPath<GameObject>(TempPrefabPath) });
@@ -143,8 +144,9 @@ namespace ParelVR.SDK.Avatars.Build
             }
         }
 
-        private static void SaveCleanCopy(ParelAvatarDescriptor descriptor, ParelAvatarBuildResult result)
+        private static List<ParelAvatarSection> SaveCleanCopy(ParelAvatarDescriptor descriptor, ParelAvatarBuildResult result, bool android)
         {
+            List<ParelAvatarSection> questSections = null;
             GameObject copy = UnityEngine.Object.Instantiate(descriptor.gameObject);
             copy.name = descriptor.gameObject.name;
             try
@@ -165,6 +167,8 @@ namespace ParelVR.SDK.Avatars.Build
                 {
                     // Toggles, outfits, merged clothing... applied to the copy only.
                     ParelAvatarToolsProcessor.Process(copy, copiedDescriptor, GeneratedFolder, result.Notes);
+                    questSections = ParelAdvancedBuild.TakeQuestSections(copy, android, result.Notes);
+                    ParelAdvancedBuild.PrepareSections(copy, GeneratedFolder, result.Notes);
                     copiedDescriptor.UnityVersion = Application.unityVersion;
                     descriptor.UnityVersion = Application.unityVersion;
                 }
@@ -189,6 +193,7 @@ namespace ParelVR.SDK.Avatars.Build
             {
                 UnityEngine.Object.DestroyImmediate(copy);
             }
+            return questSections;
         }
 
         private static void StripEditorOnly(Transform root)
@@ -209,20 +214,13 @@ namespace ParelVR.SDK.Avatars.Build
         // =========================================================================================
 
         /// <summary>The installed game's test-avatar folder (LocalLow/Parel LLC/ParelVR/SDKTestAvatars).</summary>
-        public static string TestAvatarFolder
-        {
-            get
-            {
-                string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                return Path.Combine(userProfile, "AppData", "LocalLow", ParelAvatarBundleFormat.CompanyName, ParelAvatarBundleFormat.ProductName, ParelAvatarBundleFormat.TestAvatarsFolderName);
-            }
-        }
+        public static string TestAvatarFolder => Path.Combine(
+            ParelVR.SDK.Core.ParelGameFolders.PersistentData(ParelAvatarBundleFormat.CompanyName, ParelAvatarBundleFormat.ProductName),
+            ParelAvatarBundleFormat.TestAvatarsFolderName);
 
         public static string TestAvatarPath(string avatarName)
         {
-            string safe = string.IsNullOrWhiteSpace(avatarName) ? "Avatar" : avatarName.Trim();
-            foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c, '_');
-            return Path.Combine(TestAvatarFolder, safe + ParelAvatarBundleFormat.TestBundleExtension);
+            return Path.Combine(TestAvatarFolder, ParelAssetNames.Safe(avatarName, "Avatar") + ParelAvatarBundleFormat.TestBundleExtension);
         }
     }
 }

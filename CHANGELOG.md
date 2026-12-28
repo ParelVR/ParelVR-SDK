@@ -1,5 +1,194 @@
 # Changelog
 
+## 1.35.0 (2026-12-28)
+
+**These start working in ParelVR with the next game update:** the Advanced Avatar Descriptor, the Motion Bones changes
+(World Collision and the fixes), and the Tracking Control, Pose Space and eye changes. You can set them up now; until
+the update is out, players see your avatar without them.
+
+- **Choose how the Meta / Standalone VR version is made.** The Builders now offer Upload and Converted. With Upload the
+  version you build is the one headsets load first. With Converted, ParelVR makes the headset version from your PC
+  version after you publish, and nothing is built for headsets on your computer.
+- **Sharper avatar textures on headsets.** When an avatar's headset version has to be made smaller, its textures now
+  keep a minimum size. If it still doesn't fit, the message says so and gives the triangle count.
+- **Props and portal frames are always built for PC and Quest.** The "Build the Quest version too" switch is gone:
+  every Build & Publish makes both versions. Unity needs the Android Build Support module for it; the Builder says so
+  before it starts.
+- **Trailers work on Linux.** The world trailer is no longer imported as a Unity video, which Unity on Linux cannot do
+  for MP4 (H.264). **Choose file…** in **Trailer & Gallery** copies it to `Assets/ParelVR World Page/Trailer~`, which
+  Unity leaves alone, and publishing sends the file as it is. Trailers set before this keep working.
+
+### Advanced Avatar Descriptor
+
+- **New optional component: ParelVR Advanced Avatar Descriptor.** It goes next to the Avatar Descriptor, which works as
+  before. Its settings come in sections, and each section is an asset several avatars can share (Create > ParelVR >
+  Avatars > Advanced). Every setting starts on the game's value; switch Override on to set your own. Per section,
+  settings left on the game's value either follow the game's later changes or keep the values from when you uploaded.
+- **Body IK**: 43 settings for how the body follows in VR (spine, steps, feet, walking in the room, arms and
+  shoulders), with full-body trackers (shoulders, chest and hip turn, keeping hands out of the chest, elbows, knees,
+  tracked legs handing over to the walk animation, how far a tracker may be from its bone at calibration) and on
+  desktop (jump blends).
+- **Size and proportions**: the avatar's starting size (as uploaded, the player's height, or a set eye height; a size
+  the player picks still wins), and arms that move in proportion to the avatar's arm length instead of the hands
+  staying on the controllers.
+- **Extra tracker points**: up to 8 bones outside the humanoid rig (a tail, wings, a prop) that a spare full-body
+  tracker drives. Everyone sees them move.
+- **Head and neck**: how the chest and body turn with the head in VR, how far the head looks past the feet before
+  the body comes round, the desktop look's chest and neck shares, and up to 8 extra neck bones (long necks, snakes)
+  that curve with the look on everyone's screen.
+- **Rotation limits**: bend, side and twist ranges per humanoid bone from the spine to the toes and the jaw (one
+  setting can cover both sides), the VR body's wrist and forearm limits, and how far each finger opens, closes and
+  spreads.
+- **Twist bones and corrective shapes**: extra bones along a limb that take a share of its twist, and joint angles
+  that drive a blend shape or a helper bone from a start angle to a full angle. Everyone sees them.
+- **Hands and fingers**: where each hand sits on the controller, finger speed, your own hand shape for each gesture
+  made with a controller and for holding a pickup, the thresholds for reading gestures from tracked fingers, and up to
+  8 custom gestures (GestureLeft and GestureRight 8 to 15). Players on an older version see custom gestures as
+  Neutral.
+- **Walking**: your own clips for 23 slots of the game's locomotion (idle, walk, run, crouch, crawl, hop, falls,
+  landings; a custom Base layer still wins), how fast the walk blend follows the stick, easing for the turning speed,
+  playback speed of the moving clips, the falling pose's delay, the walk lean kept in VR, the VR crouch thresholds,
+  desktop turning steps, a seat offset, footstep sounds (step, run, jump and landing lists, volume, distance, pitch
+  variation) that every client plays from what it already gets, and feet that follow uneven ground (off by default).
+- **Idle Motion**: breathing that everyone sees (rate, chest and shoulders, an optional blend shape, settling while
+  talking; your hands stay on the controllers) and weight shifts while standing still in VR. Both off by default.
+- **Lip Sync & Face**: the quietest and loudest voice that moves the mouth, opening and closing times, a strength for
+  each sound lip sync hears (A, I, U, E, O, S), sound shapes (blend shapes on any mesh that a sound moves in place of
+  its viseme), the jaw bone opening together with viseme blend shapes, a jaw response curve and each sound's jaw
+  share. Face tracking rows map avatar parameters from apps such as VRCFaceTracking (`v2/JawOpen`, any folder in front)
+  straight onto blend shapes, found by name, with a strength each and no FX layer; add the parameters to your
+  Expression Parameters, synced. While LipTrackingActive (or the parameter you name) is on, lip sync and the jaw wait.
+- **Eyes & Blinking**: 29 settings. With Eye Look: how far the Left/Right and Up/Down poses turn, looking at faces
+  (how near, how far off centre, how often and how long at no and at full Confidence), wandering (hold and speed at no
+  and at full Excitement, the pull to the middle), each eye straying on its own, the eyes turning in toward a near face
+  from each eye point, and how far the eyelids follow the eyes. For every avatar: blink timing for blink shapes and for
+  eyelid bones (shortest and longest gap, closing and opening time), double blinks, and eye tracking's limits,
+  smoothing and which eyelids it closes.
+- **Points & Anchors**: eye points, the mouth point (where the voice comes from), the face point (where cameras focus
+  and other avatars' eyes look) and a grab point per hand (Motion Bone grabbers), each a bone and an offset; extra eyes
+  (bones that look along with the eyes, each with its own five rotations); a nameplate lift; and up to 32 named anchors
+  that world scripts can use once a later Volt API adds them.
+- **Colliders & Contacts**: each of the 14 standard collider slots can take a sphere, capsule or box shape and extra
+  tags, and switch its contact, Motion Bone push and haptics on or off (its size and place stay the Avatar
+  Descriptor's). Up to 32 added colliders on the thumbs, hips, chest, upper chest, neck, upper arms, forearms, upper
+  and lower legs, or any bone (tails, wings, ears), laid along the bone or placed by hand, with standard tags from
+  general to specific (`Arm`, `ArmL`, `UpperArm`, `UpperArmL`; `Finger`, `FingerL`, `FingerThumb`, `FingerThumbL`;
+  `Torso` on the chest parts). Who may touch (everyone, friends, only me, nobody) limits other avatars setting off
+  your Contact Receivers and grabbing or posing your Motion Bones; world contacts are never limited. Added contacts
+  and Motion Bone colliders count toward the performance rank.
+- **Appearance & Visibility**: part rows (an object and everything below it) seen by everyone, only you or only
+  others, left out of your own view (the shadow stays) or out of mirrors, photos, portals and pedestals, with their
+  shadow in your view as a shadow-only copy (hair and hats under the head) or none; one lighting anchor for every
+  renderer; bounds padding for skinned meshes; your own plain material per renderer slot for viewers whose Shield turns
+  Shaders off (use one of the game's shaders, listed in `ParelAvatarAppearance.GameShaders`); and a humanoid preview
+  clip avatar pedestals play in place of the game's idle.
+- **Parameters & Apps**: how fast synced floats ease on other players' screens (game 12/s, 0 jumps) and floats that
+  always jump; seven extra built-in switches, written on your client as ordinary parameters you add to the Expression
+  Parameters (synced to share them): `HeadPitch` and `HeadYaw`, `HandLeftToHead`, `HandRightToHead` and `HandToHand`,
+  `LookingAtPlayer`, `TouchCount`, `CrouchAmount`, `EyeOpenness`, and `SoundA` to `SoundS`; which parameters world
+  scripts may read and set and which RSP apps may set (every parameter, listed ones with `*` for a prefix, or none);
+  and whether apps may resize the avatar.
+- **Quest sections**: a section in the Quest list replaces the section of the same kind in the Meta / Standalone VR
+  version only.
+- **Fill from the rig**: a button on Head & Neck, Twist Bones, Points and Lip Sync that adds what it finds on the avatar
+  and leaves your rows alone: the bones between the neck and the head, limb bones named twist or roll with their share
+  of the twist, the mouth point from the mouth-open shape, and a face tracking row for each blend shape named like a
+  VRCFaceTracking Unified Expressions shape (`v2/` parameters, two-way ones on the right side).
+- **Clips at their own speed**: give a Walking clip the speed it was made for (metres per second) and the upload plays
+  a retimed copy at the game's speed for its slot, so the feet don't slide. Walk preview plays a clip in the Scene view
+  over a floor moving at the game's speed and reads the speed a clip was made for off its feet.
+- **Scene view shows** on Appearance: see the avatar as your own view, others or your mirrors and photos draw it.
+- Each section's inspector lists its conflicts. To reuse a whole setup on other avatars, use the Preset button on the
+  component's header; sections are assets several avatars can share.
+- **Tracking Control and Temporary Pose Space now work in VR.** Head, Hands, Hip and Feet set to Animation now reach
+  the body IK, and Pose Space moves the view in VR. This changes avatars without the Advanced Descriptor too.
+- **Eye tracking and animated eyes now show, and others see them.** Eye tracking from external apps turns the eyes
+  after animation (before, the animation put them back), Eye Look follows it and leaves Tracking Control's animated
+  eyes alone, and other players see tracked and animated eyes and animated blinking instead of their own wander. This
+  changes avatars without the Advanced Descriptor too.
+
+### Control Panel
+
+- **Pointing a scene at another world loads that world's details.** After Content Manager > Use in This Scene, the
+  Builder kept the first world's name, description, tags and content warnings in its form, and the next publish wrote
+  them over the other world. The form now loads the world the scene points at.
+- **An update no longer replaces details that had not loaded.** When a world's or avatar's details could not be
+  fetched (a connection problem as the panel opened), the form stayed on its defaults, and publishing an update or
+  Save Details sent those: the name, description, visibility, tags and content warnings on ParelVR were replaced. The
+  SDK now loads them first, and sends nothing when it can't.
+- **A world update keeps the world's visibility.** Every update set the world back to Public. The Builder now shows
+  the visibility under World Info: new worlds are Public, an update keeps what the world has.
+- **Avatars set to Selected Users stay that way.** The Builder and the Content Manager showed such an avatar as
+  Private, and the next publish made it Private. Its own visibility is now a fourth choice, kept unless you pick
+  another.
+- **World thumbnails.** A PNG file is converted to the JPEG the world's picture is stored as (it went up as a PNG
+  labelled JPEG), very large files are made smaller, the Builder shows the picture the world already has, and the
+  Content Manager shows a new picture right after it is uploaded.
+- **Credits and store that were not saved are named in the result.** A publish whose credits or store were turned
+  down said only "published"; the reason was in the Console. The dialog now says so and points at Save Details.
+- **Save Details needs no clean build check.** An avatar's Save Details refused in Play Mode and while the
+  Validations list had errors, though it builds nothing. Detaching an avatar's Blueprint ID keeps what is typed in
+  the form, as it does for worlds.
+- **The 2FA step survives a tab switch.** Looking at another tab while typing the code went back to the password.
+- **Wrong project type? Switch from the Builder.** A new project shows the world tabs. The "set up your scene" card
+  of each Builder now has a button to switch to the other project type, and Settings says what the type changes:
+  which tabs show and what Scan Now checks, nothing in your scenes or assets.
+- **World Roles and Permissions.** Save now shows that it saved, changes not yet saved are flagged, and Refresh
+  worlds keeps the roles on screen with the world they belong to (after the list changed order, Save could write one
+  world's roles to another).
+- **Messages that say what happened.** A failed request reads "Could not reach ParelVR (...)" or "ParelVR's server is
+  not answering right now (502)" instead of Unity's raw error or "Request failed (502)". A failed Feedback ticket no
+  longer says ParelVR Support could not be reached when it was.
+- **Text that was out of date.** The world Builder's Platforms section said ParelVR's servers convert the Meta /
+  Standalone VR version even when it was built on your PC. It now says what your choice does. Remove SDK said it removes the sign-in; the
+  sign-in is kept on the computer for your other projects. Monetization named `Transaction_Successful`; scripts use
+  `VoltEconomy.Owns`, `VoltEconomy.Purchase` and `OnPurchaseCompleted`. ParelVR SDK > Volt > Build & Upload pointed
+  at a "Worlds tab"; it opens the Builder. An HDRP world was told it runs on HDRP in ParelVR; ParelVR draws every
+  world with URP, and the checks now say what that does to an HDRP or Built-in world in one place.
+- **On Linux, worlds say Windows, not PC.** The switch dialog explains that worlds are built for Windows, the version
+  every PC player loads, on Linux too.
+- **Less noise.** The world list, world details and uploads no longer print their full JSON to the Console. The
+  empty `ParelVR.SDK.Validation` assembly is gone, so Unity stops warning about it on every compile. The leftover
+  menu item ParelVR SDK > Test Build World (Fase 4) is gone; ParelVR SDK > Volt > Build World does the same.
+- **The session is only ended by a refused sign-in.** Any error from the session check (a 403, a 404 from a server
+  that lacks the route) signed the SDK out. Only a refused ticket does now.
+
+### Build & Test
+
+- **Test avatars built on Linux now show up in the Linux game.** Build & Test, the Avatars tab's folder button and
+  ParelVR SDK > Utilities > Open Test Avatars Folder used the Windows folder on every system. On Linux they now use the
+  game's own folder, `~/.config/unity3d/Parel LLC/ParelVR/SDKTestAvatars`.
+
+### Motion Bones
+
+- **World Collision.** A new Motion Bone option, off by default: the bones rest on and slide along the world's own
+  colliders (floors, walls, tables, props, Terrain). Each bone turns about its parent to stay out and keeps its
+  length, so a tail lies along the floor instead of bending into it, even past its Limit. A tip can't cross a thin or
+  one-sided surface between steps, and the middle of a long bone can't sink into an edge. A bone whose parent is too
+  deep in a wall to reach out follows its parent, so a chain never stays caught on the near side, and a bone left
+  behind a one-sided floor comes back. Moving colliders (lifts, doors) are met where they are at each step. Players,
+  avatars, triggers and the chain's own avatar never count. It counts toward the performance rank as its own line
+  (bones with World Collision: Excellent up to 8, Good 32, Medium 64, Poor 128; Quest 0, 8, 16, 32). New on
+  `ParelMotionBoneSystem`: `WorldLayers`, `WorldCollisionDistance`, `MaxWorldChecksPerFrame` (2000; when the chains
+  would need more, the nearest ones get the world for that frame) and `WorldChecksLastFrame`.
+- **A chain read again keeps its rest pose.** A Motion Bone reads its chain again when a bone in it is destroyed (an
+  outfit toggle), on Rebuild and after an error. It took that moment's swing as the rest pose, so the chain hung bent
+  from then on. The bones now go back to their original pose first.
+- **Paused frames hold the pose.** In a frame with no time (time scale 0, a paused editor) Motion Bones showed their
+  rest pose; they now keep showing the pose they were in.
+- **A Motion Bone stopped after repeated errors rests in its original pose** instead of freezing mid-swing.
+- **A Motion Bone inside another one's chain swings with it.** A braid inside hair now always runs before the hair, so
+  the hair's swing carries it. The order they were added decided before, and in avatars where the braid ran after the
+  hair it pointed as if the hair had not moved.
+- **Bone counts match what moves.** The inspector, the Builder and the performance rank counted every transform under
+  the root: Ignore Transforms, bones another Motion Bone moves, and more than the 256 that are simulated. They now
+  count the chain as it is simulated, so a rank can only get better.
+- **Parameters reach a replaced avatar runtime.** When the component that receives `_IsGrabbed`, `_Angle` and the
+  others was destroyed and replaced, Motion Bones went on writing to the destroyed one. They now find the new one and
+  send it every value once.
+- **The hidden Avatar Dynamics object goes when Play Mode ends.** It was made with DontSave, which Unity never
+  destroys on leaving Play Mode, so it stayed in the editor and in later Play sessions.
+
 ## 1.34.1 (2026-12-24)
 
 - **Visibility when you publish a prop or portal frame.** The Builder has a **Visibility** section above

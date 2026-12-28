@@ -24,7 +24,10 @@ namespace ParelVR.AvatarSDK
         public int Lights;
         public int AudioSources;
         public int MotionBones;
+        /// <summary>Transforms Motion Bones move: their chains without what they leave out, at most <see cref="ParelMotionBone.MaxParticles"/> each.</summary>
         public int MotionBoneTransforms;
+        /// <summary>The share of <see cref="MotionBoneTransforms"/> in Motion Bones with World Collision.</summary>
+        public int MotionBoneWorldTransforms;
         public int MotionBoneColliders;
         public int Contacts;
 
@@ -37,6 +40,7 @@ namespace ParelVR.AvatarSDK
         private static readonly int[] LightLimits = { 0, 0, 0, 1 };
         private static readonly int[] MotionBoneLimits = { 4, 8, 16, 32 };
         private static readonly int[] MotionBoneTransformLimits = { 16, 64, 128, 256 };
+        private static readonly int[] MotionBoneWorldLimits = { 8, 32, 64, 128 };
         private static readonly int[] MotionBoneColliderLimits = { 4, 8, 16, 32 };
         private static readonly int[] ContactLimits = { 8, 16, 24, 32 };
         private static readonly int[] MobileTriangleLimits = { 7500, 10000, 15000, 20000 };
@@ -47,6 +51,7 @@ namespace ParelVR.AvatarSDK
         private static readonly int[] MobileParticleLimits = { 0, 0, 0, 2 };
         private static readonly int[] MobileMotionBoneLimits = { 0, 4, 6, 8 };
         private static readonly int[] MobileMotionBoneTransformLimits = { 0, 16, 32, 64 };
+        private static readonly int[] MobileMotionBoneWorldLimits = { 0, 8, 16, 32 };
         private static readonly int[] MobileMotionBoneColliderLimits = { 0, 4, 8, 16 };
         private static readonly int[] MobileContactLimits = { 2, 4, 8, 16 };
 
@@ -100,13 +105,17 @@ namespace ParelVR.AvatarSDK
             stats.MotionBones = motionBones.Length;
             foreach (ParelMotionBone motionBone in motionBones)
             {
-                Transform chain = motionBone.Root;
-                if (chain != null) stats.MotionBoneTransforms += chain.GetComponentsInChildren<Transform>(true).Length;
+                int transforms = Mathf.Min(motionBone.ChainBoneCount(), ParelMotionBone.MaxParticles);
+                stats.MotionBoneTransforms += transforms;
+                if (motionBone.worldCollision) stats.MotionBoneWorldTransforms += transforms;
             }
             foreach (ParelMotionBoneCollider collider in root.GetComponentsInChildren<ParelMotionBoneCollider>(true))
                 if (collider.OwnerRootOverride == null) stats.MotionBoneColliders++;
             foreach (ParelContactBase contact in root.GetComponentsInChildren<ParelContactBase>(true))
                 if (!contact.localOnly && contact.OwnerRootOverride == null) stats.Contacts++;
+            ParelAvatarContacts added = ParelAdvancedAvatarDescriptor.For<ParelAvatarContacts>(root.transform);
+            stats.Contacts += added.ExtraContacts;
+            stats.MotionBoneColliders += added.ExtraMotionBoneColliders;
             return stats;
         }
 
@@ -124,6 +133,7 @@ namespace ParelVR.AvatarSDK
                 worst = Max(worst, RankOf(Lights, LightLimits));
                 worst = Max(worst, RankOf(MotionBones, MotionBoneLimits));
                 worst = Max(worst, RankOf(MotionBoneTransforms, MotionBoneTransformLimits));
+                worst = Max(worst, RankOf(MotionBoneWorldTransforms, MotionBoneWorldLimits));
                 worst = Max(worst, RankOf(MotionBoneColliders, MotionBoneColliderLimits));
                 worst = Max(worst, RankOf(Contacts, ContactLimits));
                 return worst;
@@ -143,6 +153,7 @@ namespace ParelVR.AvatarSDK
                 worst = Max(worst, RankOf(Lights, LightLimits));
                 worst = Max(worst, RankOf(MotionBones, MobileMotionBoneLimits));
                 worst = Max(worst, RankOf(MotionBoneTransforms, MobileMotionBoneTransformLimits));
+                worst = Max(worst, RankOf(MotionBoneWorldTransforms, MobileMotionBoneWorldLimits));
                 worst = Max(worst, RankOf(MotionBoneColliders, MobileMotionBoneColliderLimits));
                 worst = Max(worst, RankOf(Contacts, MobileContactLimits));
                 return worst;
